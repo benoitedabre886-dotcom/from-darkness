@@ -1,0 +1,154 @@
+import { randomInt, randomBytes } from 'node:crypto';
+
+export const MOVES = {
+  punch: { min: 5, max: 15, duration: 400, range: 105 },
+  kick: { min: 10, max: 25, duration: 520, range: 140 },
+  heavy: { min: 20, max: 35, duration: 720, range: 120 }
+};
+export const BLOCK_MS = 1000;
+export const SPECIAL_MS = 45000;
+export const SPEED = 245;
+const ROLES = ['hero', 'boss'];
+
+function fighter(x) {
+  return { x, y: 0, vy: 0, crouch: false, axis: 0, facing: 1, action: null,
+    actionStart: 0, actionEnd: 0, hit: false, blockUntil: 0, cooldown: 0, ack: 0 };
+}
+
+export function createRoom(code, now = Date.now()) {
+  return {
+    code, phase: 'lobby', players: [], hp: { hero: 100, boss: 150 }, shield: 0,
+    fighters: { hero: fighter(255), boss: { ...fighter(545), facing: -1 } },
+    winner: null, last: null, eventId: 0, created: now, updated: now, lastSeen: now
+  };
+}
+
+export function joinRoom(room, now = Date.now()) {
+  if (room.phase !== 'lobby' || room.players.length >= 2) throw new Error('Room is full or already started.');
+  const player = { role: room.players.length ? 'boss' : 'hero', token: randomBytes(24).toString('hex') };
+  room.players.push(player);
+  if (room.players.length === 2) room.phase = 'battle';
+  room.updated = now;
+  room.lastSeen = now;
+  return player;
+}
+
+function event(room, type, role, amount = 0, now = Date.now()) {
+  room.last = { id: ++room.eventId, type, role, amount, at: now };
+}
+
+function action(room, role, move, now) {
+  const f = room.fighters[role];
+  if (move === 'block') {
+    if (now < f.blockUntil) return;
+    f.action = null;
+    f.blockUntil = now + BLOCK_MS;
+    event(room, 'block', role, 0, now);
+    return;
+  }
+  if (now < f.blockUntil || f.action) return;
+  if (move === 'special') {
+    if (now < f.cooldown) return;
+    f.cooldown = now + SPECIAL_MS;
+    if (role === 'hero') {
+      const amount = Math.min(25, 100 - room.hp.hero);
+      room.hp.hero += amount;
+      event(room, 'heal', role, amount, now);
+    } else {
+      room.shield = 25;
+      event(room, 'shield', role, 25, now);
+    }
+    f.action = 'special';
+    f.actionStart = now;
+    f.actionEnd = now + 600;
+    return;
+  }
+  if (!Object.hasOwn(MOVES, move)) return;
+  f.action = move;
+  f.actionStart = now;
+  f.actionEnd = now + MOVES[move].duration;
+  f.hit = false;
+}
+
+// Inputs are applied on arrival. Repeated event IDs are ignored after a retry.
+export function applyInput(room, role, input = {}, now = Date.now()) {
+  if (!ROLES.includes(role) || room.phase !== 'battle') return;
+  const f = room.fighters[role];
+  f.axis = Number.isFinite(input.axis) ? Math.max(-1, Math.min(1, input.axis)) : 0;
+  f.crouch = input.crouch === true;
+  f.inputAt = now;
+  for (const item of Array.isArray(input.events) ? input.events.slice(0, 16) : []) {
+    if (!Number.isSafeInteger(item?.id) || item.id <= f.ack) continue;
+    f.ack = item.id;
+    if (item.move === 'jump') {
+      if (f.y === 0 && !f.crouch) f.vy = 495;
+    } else if (['punch', 'kick', 'heavy', 'block', 'special'].includes(item.move)) {
+      action(room, role, item.move, now);
+    }
+  }
+}
+
+export function advanceRoom(room, dtMs, now = Date.now()) {
+  if (room.phase === 'resolution') {
+    if (now - room.updated >= 2000) room.phase = 'finished';
+    return;
+  }
+  if (room.phase !== 'battle') return;
+  const dt = Math.max(0, Math.min(dtMs, 100)) / 1000;
+  for (const role of ROLES) {
+    const f = room.fighters[role];
+    if (now - (f.inputAt || 0) > 300) { f.axis = 0; f.crouch = false; }
+    if (f.action && now >= f.actionEnd) f.action = null;
+    const speed = f.crouch && f.y === 0 ? SPEED * .45 : SPEED;
+    f.x = Math.max(85, Math.min(715, f.x + f.axis * speed * dt));
+    if (f.y > 0 || f.vy > 0) {
+      f.vy -= 1050 * dt;
+      f.y = Math.max(0, f.y + f.vy * dt);
+      if (f.y === 0) f.vy = 0;
+    }
+  }
+  const { hero, boss } = room.fighters;
+  if (hero.x !== boss.x) {
+    hero.facing = hero.x < boss.x ? 1 : -1;
+    boss.facing = -hero.facing;
+  }
+  // Resolve hits together so simultaneous knockouts remain possible.
+  const hits = [];
+  for (const role of ROLES) {
+    const f = room.fighters[role];
+    const target = role === 'hero' ? 'boss' : 'hero';
+    const other = room.fighters[target];
+    const move = MOVES[f.action];
+    if (!move || f.hit || now < f.actionStart + move.duration * .45) continue;
+    f.hit = true;
+    if (Math.abs(f.x - other.x) <= move.range && Math.abs(f.y - other.y) < 65 &&
+        (other.x - f.x) * f.facing >= 0 && now >= other.blockUntil) {
+      hits.push({ role, target, amount: randomInt(move.min, move.max + 1) });
+    }
+  }
+  for (const hit of hits) {
+    let amount = hit.amount;
+    if (hit.target === 'boss' && room.shield) {
+      const absorbed = Math.min(room.shield, amount);
+      room.shield -= absorbed;
+      amount -= absorbed;
+    }
+    room.hp[hit.target] = Math.max(0, room.hp[hit.target] - amount);
+    event(room, 'hit', hit.target, amount, now);
+  }
+  if (room.hp.hero === 0 || room.hp.boss === 0) {
+    room.winner = room.hp.hero === 0 && room.hp.boss === 0 ? 'draw' : room.hp.hero === 0 ? 'boss' : 'hero';
+    room.phase = 'resolution';
+    room.updated = now;
+  }
+}
+
+export function publicState(room, token, now = Date.now()) {
+  const player = room.players.find(p => p.token === token);
+  if (!player) throw new Error('Invalid session.');
+  return {
+    code: room.code, role: player.role, phase: room.phase, players: room.players.length,
+    hp: { ...room.hp }, shield: room.shield, serverTime: now,
+    fighters: structuredClone(room.fighters), last: room.last, winner: room.winner
+  };
+}

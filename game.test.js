@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRoom, joinRoom, applyInput, advanceRoom, publicState, BLOCK_MS, SPECIAL_MS } from './game.js';
+import { makeServer } from './server.js';
+
+function pair() {
+  const room = createRoom('ABC123', 1000);
+  const hero = joinRoom(room, 1000);
+  const boss = joinRoom(room, 1000);
+  return { room, hero, boss };
+}
+function input(room, role, move, id, now) {
+  applyInput(room, role, { events: [{ id, move }] }, now);
+}
+
+test('movement, jump, crouch and input timeout', () => {
+  const { room } = pair();
+  assert.equal(room.phase, 'battle');
+  applyInput(room, 'hero', { axis: 1, events: [{ id: 1, move: 'jump' }] }, 1000);
+  advanceRoom(room, 100, 1100);
+  assert.ok(room.fighters.hero.x > 255);
+  assert.ok(room.fighters.hero.y > 0);
+  const x = room.fighters.hero.x;
+  advanceRoom(room, 100, 1500);
+  assert.equal(room.fighters.hero.x, x);
+  room.fighters.hero.y = room.fighters.hero.vy = 0;
+  applyInput(room, 'hero', { crouch: true }, 1500);
+  assert.equal(room.fighters.hero.crouch, true);
+});
+
+test('block lasts exactly one second and repeated input does not extend it', () => {
+  const { room } = pair();
+  room.fighters.hero.x = 350;
+  room.fighters.boss.x = 430;
+  input(room, 'hero', 'block', 1, 1000);
+  input(room, 'hero', 'block', 2, 1500);
+  assert.equal(room.fighters.hero.blockUntil, 1000 + BLOCK_MS);
+  input(room, 'boss', 'punch', 1, 1750);
+  advanceRoom(room, 33, 1950);
+  assert.equal(room.hp.hero, 100);
+  advanceRoom(room, 33, 2200);
+  input(room, 'boss', 'punch', 2, 2200);
+  advanceRoom(room, 33, 2400);
+  assert.ok(room.hp.hero < 100);
+});
+
+test('attacks require range and input events are only applied once', () => {
+  const { room } = pair();
+  input(room, 'hero', 'heavy', 1, 1000);
+  advanceRoom(room, 33, 1350);
+  assert.equal(room.hp.boss, 150);
+  advanceRoom(room, 33, 1800);
+  input(room, 'hero', 'heavy', 1, 1800);
+  assert.equal(room.fighters.hero.action, null);
+});
+
+test('specials recharge after 45 seconds', () => {
+  const { room } = pair();
+  room.hp.hero = 50;
+  input(room, 'hero', 'special', 1, 1000);
+  assert.equal(room.hp.hero, 75);
+  assert.equal(room.fighters.hero.cooldown, 1000 + SPECIAL_MS);
+  advanceRoom(room, 33, 1700);
+  input(room, 'hero', 'special', 2, 1700);
+  assert.equal(room.hp.hero, 75);
+  input(room, 'hero', 'special', 3, 46000);
+  assert.equal(room.hp.hero, 100);
+  input(room, 'boss', 'special', 1, 46000);
+  assert.equal(room.shield, 25);
+});
+
+test('simultaneous knockout enters resolution then finishes', () => {
+  const { room } = pair();
+  room.hp = { hero: 1, boss: 1 };
+  room.fighters.hero.x = 350;
+  room.fighters.boss.x = 430;
+  input(room, 'hero', 'punch', 1, 1000);
+  input(room, 'boss', 'punch', 1, 1000);
+  advanceRoom(room, 33, 1200);
+  assert.equal(room.winner, 'draw');
+  assert.equal(room.phase, 'resolution');
+  advanceRoom(room, 33, 3200);
+  assert.equal(room.phase, 'finished');
+});
+
+test('two clients join and receive live input state', async () => {
+  const server = makeServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  async function post(route, data) {
+    const response = await fetch(base + '/api/' + route, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+    });
+    return { status: response.status, ...await response.json() };
+  }
+  try {
+    assert.equal((await fetch(base + '/health')).status, 200);
+    const a = await post('create', {});
+    assert.equal(a.state.phase, 'lobby');
+    const b = await post('join', { code: a.state.code });
+    assert.equal(b.state.role, 'boss');
+    assert.equal(b.state.phase, 'battle');
+    const frame = await post('frame', { code: a.state.code, token: a.token,
+      input: { axis: 1, events: [{ id: 1, move: 'block' }] } });
+    assert.equal(frame.state.fighters.hero.ack, 1);
+    assert.ok(frame.state.fighters.hero.blockUntil > frame.state.serverTime);
+    const other = await post('state', { code: a.state.code, token: b.token });
+    assert.equal(other.state.fighters.hero.ack, 1);
+    assert.equal((await post('state', { code: a.state.code, token: 'wrong' })).status, 403);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});

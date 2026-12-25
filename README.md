@@ -1,0 +1,50 @@
+# Shadow Circuit · Boss Rush
+
+A two-player live browser duel with a Hero and a Boss, shared room codes, animated fighters and mobile controls.
+
+## Run locally
+
+Requires Node.js 20 or later.
+
+```sh
+npm start
+```
+
+Open http://localhost:3000. Create a room as the Hero and join the code in a second browser or tab as the Boss. Each tab has its own session. The duel starts when the second player joins.
+
+## Controls
+
+| Action | Keyboard | Mobile |
+| --- | --- | --- |
+| Move | A / D or left / right arrows | Drag joystick sideways |
+| Jump | W, up arrow or space | Drag joystick up |
+| Crouch | S or down arrow | Drag joystick down |
+| Punch | J | Punch button |
+| Kick | K | Kick button |
+| Heavy strike | L | Heavy button |
+| Block | B | Block button |
+| Special | I | Special button |
+
+Block lasts one second. It cannot be refreshed while active. Get close enough to land an attack. The Hero starts with 100 HP and the Boss with 150 HP. Spirit Heal restores up to 25 HP and Iron Ward absorbs 25 damage. Specials recharge after 45 seconds. A simultaneous knockout is a draw.
+
+## Online hosting
+
+The included `render.yaml` defines a Node web service. The server uses the hosting platform's `PORT` automatically.
+
+1. Put the project in a Git repository on a supported Git provider.
+2. Sign in to Render and select **New → Blueprint**.
+3. Connect the repository and select the branch containing `render.yaml`.
+4. Review the settings and deploy the Blueprint.
+5. Open the public service address, create a room and share the address and room code.
+
+The Blueprint selects the free web-service plan. Free services can sleep during inactivity, so the first visit may take longer. Review current plan limits before deploying. See [Render’s deployment guide](https://render.com/docs/your-first-deploy).
+
+The server simulates movement at approximately 30 ticks per second. Players continuously send input and receive state, and the browser interpolates movement for rendering. Rooms live in memory and expire after an hour without activity. Restarting the server clears active rooms. Run one server instance because room state is not shared across instances. Static-only hosting cannot run the room API.
+
+## Verification
+
+```sh
+npm test
+```
+
+Tests cover movement, jumping, crouching, blocking, attack range, specials, knockouts and two-client room synchronization.
