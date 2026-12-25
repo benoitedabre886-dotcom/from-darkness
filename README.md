@@ -1,4 +1,4 @@
-# Shadow Circuit · Boss Rush
+# From Darkness · Shadow Circuit
 
 A two-player live browser duel with a Hero and a Boss, shared room codes, animated fighters and mobile controls.
 

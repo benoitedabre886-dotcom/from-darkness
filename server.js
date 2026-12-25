@@ -102,5 +102,5 @@ cleanup.unref();
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 3000);
-  makeServer().listen(port, '0.0.0.0', () => console.log(`Shadow Circuit is listening on http://localhost:${port}`));
+  makeServer().listen(port, '0.0.0.0', () => console.log(`From Darkness is listening on http://localhost:${port}`));
 }
