@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoom, joinRoom, applyInput, advanceRoom, publicState, BLOCK_MS, SPECIAL_MS } from './game.js';
+import { createRoom, joinRoom, applyInput, advanceRoom, publicState, BLOCK_MS, BLOCK_RECOVERY_MS, SPECIAL_MS } from './game.js';
 import { makeServer } from './server.js';
 
 function pair() {
@@ -28,15 +28,16 @@ test('movement, jump, crouch and input timeout', () => {
   assert.equal(room.fighters.hero.crouch, true);
 });
 
-test('block lasts exactly one second and repeated input does not extend it', () => {
+test('block has a short contact window and cannot be chained during recovery', () => {
   const { room } = pair();
   room.fighters.hero.x = 350;
   room.fighters.boss.x = 430;
   input(room, 'hero', 'block', 1, 1000);
-  input(room, 'hero', 'block', 2, 1500);
+  input(room, 'hero', 'block', 2, 1300);
   assert.equal(room.fighters.hero.blockUntil, 1000 + BLOCK_MS);
-  input(room, 'boss', 'punch', 1, 1750);
-  advanceRoom(room, 33, 1950);
+  assert.equal(room.fighters.hero.blockRecoveryUntil, 1000 + BLOCK_RECOVERY_MS);
+  input(room, 'boss', 'punch', 1, 1000);
+  advanceRoom(room, 33, 1180);
   assert.equal(room.hp.hero, 100);
   advanceRoom(room, 33, 2200);
   input(room, 'boss', 'punch', 2, 2200);

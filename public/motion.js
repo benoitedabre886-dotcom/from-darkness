@@ -4,6 +4,15 @@ export const blend = (a, b, t) => a + (b - a) * t;
 export const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const damping = (dt, tau) => 1 - Math.exp(-clamp(dt, 0, 50) / tau);
 
+// The parry rises quickly, then returns to the ready position.
+export function blockEnvelope(start, now) {
+  if (!start || now < start) return 0;
+  const age = now - start;
+  if (age < 45) return ease(age / 45);
+  if (age < 140) return 1;
+  return 1 - ease((age - 140) / 240);
+}
+
 export class MotionClock {
   constructor() { this.reset(); }
   reset() { this.offset = null; this.rtt = 0; this.jitter = 0; }
@@ -83,7 +92,7 @@ export function updateRig(rig, fighter, now, dt, reduced = false, position = nul
   }
   rig.walk = blend(rig.walk, speed, k);
   rig.crouch = blend(rig.crouch, fighter.crouch && fighter.y < 1 ? 1 : 0, k);
-  rig.guard = blend(rig.guard, fighter.blockUntil > now ? 1 : 0, damping(dt, 55));
+  rig.guard = blockEnvelope(fighter.blockStart, now);
   rig.breath = (rig.breath + clamp(dt, 0, 50) * .0028) % (Math.PI * 2);
   const progress = fighter.action && fighter.actionEnd > fighter.actionStart
     ? (now - fighter.actionStart) / (fighter.actionEnd - fighter.actionStart) : 0;

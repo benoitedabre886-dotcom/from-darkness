@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MotionClock, sampleFighter, attackEnvelope, createRig, updateRig, updateLocal, reactionFor } from './public/motion.js';
+import { MotionClock, sampleFighter, attackEnvelope, createRig, updateRig, updateLocal, reactionFor, blockEnvelope } from './public/motion.js';
 
 test('clock smooths jitter and adapts interpolation delay', () => {
   const clock = new MotionClock();
@@ -31,11 +31,19 @@ test('attack and stance transitions ease in and return to neutral', () => {
   assert.equal(attackEnvelope(.45), 1);
   assert.equal(attackEnvelope(1), 0);
   const rig = createRig();
-  const crouch = updateRig(rig, { crouch: true, y: 0, axis: 1, blockUntil: 2000 }, 1000, 16);
+  const crouch = updateRig(rig, { crouch: true, y: 0, axis: 1, blockStart: 980 }, 1000, 16);
   assert.ok(crouch.crouch > 0 && crouch.crouch < 1);
   assert.ok(crouch.guard > 0 && crouch.guard < 1);
   const standing = updateRig(rig, { crouch: false, y: 0, axis: 0 }, 2000, 16);
   assert.ok(standing.crouch < crouch.crouch);
+});
+
+test('block sweeps up quickly and returns to guard', () => {
+  assert.equal(blockEnvelope(1000, 999), 0);
+  assert.equal(blockEnvelope(1000, 1045), 1);
+  assert.equal(blockEnvelope(1000, 1140), 1);
+  assert.ok(blockEnvelope(1000, 1250) > 0 && blockEnvelope(1000, 1250) < 1);
+  assert.equal(blockEnvelope(1000, 1380), 0);
 });
 
 test('local prediction moves immediately and corrects toward the server', () => {

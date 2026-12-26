@@ -3,12 +3,12 @@ import { clamp, blend, ease } from './motion.js';
 const NS = 'http://www.w3.org/2000/svg';
 const neutral = {
   root: [0, 0], lean: 4, head: -4,
-  frontFoot: [120, 193, 0], backFoot: [72, 193, 0],
-  frontHand: [151, 72], backHand: [77, 100]
+  frontFoot: [129, 193, 0], backFoot: [67, 193, 0],
+  frontHand: [150, 71], backHand: [119, 82]
 };
 const pose = (changes = {}) => ({ ...neutral, ...changes });
 const guard = pose({ root: [-5, 3], lean: -7, head: 5,
-  frontHand: [143, 57], backHand: [84, 85] });
+  frontHand: [140, 50], backHand: [132, 77] });
 const crouch = pose({ root: [0, 22], lean: 12, head: -8,
   frontHand: [139, 99], backHand: [81, 111] });
 const airborne = pose({ root: [0, -2], lean: 8, head: -5,
@@ -118,8 +118,8 @@ export function calculatePose(fighter, motion) {
     lean: 3 + w * (2 + 4 * (motion.travel || 0)), head: -3 - w * 2,
     frontFoot: mixValue(neutral.frontFoot, frontStep, w),
     backFoot: mixValue(neutral.backFoot, backStep, w),
-    frontHand: [151 - swing, 72 + Math.abs(swing) * .2],
-    backHand: [77 + swing, 100 + Math.abs(swing) * .2]
+    frontHand: [150 - swing * .4, 71 + Math.abs(swing) * .2],
+    backHand: [119 + swing * .4, 82 + Math.abs(swing) * .2]
   });
   base = mixPose(base, crouch, motion.crouch || 0);
   const jumpWeight = ease(clamp((fighter.y || 0) / 35, 0, 1));

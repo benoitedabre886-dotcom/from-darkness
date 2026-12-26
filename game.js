@@ -5,14 +5,15 @@ export const MOVES = {
   kick: { min: 10, max: 25, duration: 520, range: 140 },
   heavy: { min: 20, max: 35, duration: 720, range: 120 }
 };
-export const BLOCK_MS = 1000;
+export const BLOCK_MS = 240;
+export const BLOCK_RECOVERY_MS = 380;
 export const SPECIAL_MS = 45000;
 export const SPEED = 245;
 const ROLES = ['hero', 'boss'];
 
 function fighter(x) {
   return { x, y: 0, vy: 0, crouch: false, axis: 0, facing: 1, action: null,
-    actionStart: 0, actionEnd: 0, hit: false, blockUntil: 0, cooldown: 0, ack: 0, frame: 0 };
+    actionStart: 0, actionEnd: 0, hit: false, blockStart: 0, blockUntil: 0, blockRecoveryUntil: 0, cooldown: 0, ack: 0, frame: 0 };
 }
 
 export function createRoom(code, now = Date.now()) {
@@ -40,9 +41,11 @@ function event(room, type, role, amount = 0, now = Date.now()) {
 function action(room, role, move, now) {
   const f = room.fighters[role];
   if (move === 'block') {
-    if (now < f.blockUntil) return;
+    if (now < f.blockRecoveryUntil) return;
     f.action = null;
+    f.blockStart = now;
     f.blockUntil = now + BLOCK_MS;
+    f.blockRecoveryUntil = now + BLOCK_RECOVERY_MS;
     event(room, 'block', role, 0, now);
     return;
   }

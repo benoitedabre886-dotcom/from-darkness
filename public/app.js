@@ -257,9 +257,9 @@ function updateControlsHud(now) {
   const keyHint = special.querySelector('kbd');
   if (keyHint) text(keyHint, remaining ? remaining + 's' : 'I');
   const block = document.querySelector('[data-action="block"]');
-  const left = clamp(fighter.blockUntil - now, 0, 1000);
+  const left = clamp(fighter.blockUntil - now, 0, 240);
   block.classList.toggle('blocking', left > 0);
-  block.style.setProperty('--block-progress', Math.round(left / 10) + '%');
+  block.style.setProperty('--block-progress', Math.round(left / 240 * 100) + '%');
   const recent = state.last && now - state.last.at < 700;
   const reveal = $('move-reveal');
   reveal.hidden = !recent;
@@ -297,8 +297,7 @@ function draw(time) {
     attr($(role + '-shadow'), 'cx', num(x));
     attr($(role + '-shadow'), 'opacity', num(Math.max(.25, .7 - y / 500)));
     pose(role, f, motion);
-    const filter = motion.guard > .1 ? 'drop-shadow(0 0 ' + num(8 * motion.guard) + 'px #f3b86e)' :
-      f.action === 'special' ? 'drop-shadow(0 0 13px #d39aff)' : '';
+    const filter = f.action === 'special' ? 'drop-shadow(0 0 13px #d39aff)' : '';
     const body = $(role + '-fighter');
     if (body.style.filter !== filter) body.style.filter = filter;
   }
