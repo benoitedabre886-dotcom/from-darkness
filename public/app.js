@@ -1,3 +1,6 @@
+import { clamp, MotionClock, sampleFighter, createRig, updateRig, updateLocal } from './motion.js';
+import { createFighterRig, renderFighterRig } from './fighter-rig.js';
+
 const $ = id => document.getElementById(id);
 const ns = 'http://www.w3.org/2000/svg';
 const icon = name => {
@@ -13,10 +16,23 @@ for (const [id, name] of [['attack-icon','punch'], ['defend-icon','defend'], ['s
 }
 
 const homeControls = $('controls').innerHTML;
-let session = null, state = null, phaseKey = '', generation = 0, clockOffset = 0;
-let snapshots = [], events = [], sequence = 0, sending = false, busy = false;
+let session = null, state = null, phaseKey = '', generation = 0;
+let snapshots = [], events = [], sequence = 0, frameSequence = 0, inFlight = 0, busy = false;
+let lastSuccess = 0, lastLobbyPoll = 0;
 let joyX = 0, joyY = 0, joyPointer = null, keys = new Set(), errorTimer;
 let lastConnectionError = false, partsReady = false;
+const clock = new MotionClock();
+const rigs = { hero: createRig(), boss: createRig() };
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let localTrack = null, lastFrame = 0, lastHitId = 0, lastHudSecond = -1;
+const sparks = [], sparkNodes = [];
+const attributes = new WeakMap();
+function attr(node, name, value) {
+  let cache = attributes.get(node);
+  if (!cache) { cache = {}; attributes.set(node, cache); }
+  if (cache[name] !== value) { node.setAttribute(name, value); cache[name] = value; }
+}
+function text(node, value) { if (node.textContent !== value) node.textContent = value; }
 const roleNames = { hero: 'Hero', boss: 'Boss' };
 
 function showError(message) {
@@ -50,18 +66,33 @@ function resetInput() {
 function leaveRoom() {
   generation++; saveSession(null); state = null; phaseKey = '';
   snapshots = []; events = []; sequence = 0; resetInput();
+  clock.reset(); localTrack = null; lastHitId = 0; sparks.length = 0; frameSequence = 0;
+  updateHud(null);
   renderPhase(); showError('');
 }
 function applyState(next, sentAt = Date.now()) {
   const receivedAt = Date.now();
-  clockOffset = next.serverTime - (sentAt + receivedAt) / 2;
+  if (state && next.serverTime < state.serverTime) return;
+  clock.observe(next.serverTime, sentAt, receivedAt);
   state = next;
   if (!snapshots.length || next.serverTime > snapshots.at(-1).serverTime) {
     snapshots.push(next);
-    if (snapshots.length > 12) snapshots.shift();
+    if (snapshots.length > 40) snapshots.shift();
   }
+  for (const hit of next.hits || []) {
+    if (hit.id <= lastHitId) continue;
+    lastHitId = hit.id;
+    if (clock.now(receivedAt) - hit.at < 500) {
+      const visualDelay = hit.target === next.role ? clock.delay : 0;
+      const wait = Math.max(0, hit.at + visualDelay - clock.now(receivedAt));
+      sparks.push({ ...hit, start: performance.now() + wait });
+      if (sparks.length > 8) sparks.shift();
+    }
+  }
+  updateHud(next);
   const ack = next.fighters[next.role].ack;
   sequence = Math.max(sequence, ack);
+  frameSequence = Math.max(frameSequence, next.fighters[next.role].frame || 0);
   events = events.filter(e => e.id > ack);
   lastConnectionError = false;
   $('sync-status')?.remove();
@@ -74,7 +105,8 @@ async function enterRoom(route, code) {
   $('controls').querySelectorAll('button,input').forEach(el => el.disabled = true);
   try {
     const result = await api(route, code ? { code } : {});
-    generation++; snapshots = []; events = []; sequence = 0; phaseKey = '';
+    generation++; snapshots = []; events = []; sequence = 0; frameSequence = 0; phaseKey = '';
+    clock.reset(); localTrack = null; lastHitId = 0; sparks.length = 0;
     saveSession({ code: result.state.code, token: result.token });
     applyState(result.state);
   } catch (error) { showError(error.message || 'Could not connect.'); }
@@ -93,27 +125,35 @@ function movement() {
   return { axis: Math.abs(joyX) > .15 ? joyX : Number(right) - Number(left),
     crouch: keys.has('KeyS') || keys.has('ArrowDown') || joyY > .55 };
 }
-async function syncLoop() {
-  if (session && !sending && !busy) {
-    sending = true;
-    const version = generation, sent = Date.now();
-    try {
-      const live = state?.phase === 'battle';
-      const result = await api(live ? 'frame' : 'state', live
-        ? { ...session, input: { ...movement(), events: events.slice(0, 16) } } : session);
-      if (version === generation) applyState(result.state, sent);
-    } catch (error) {
-      if (version === generation) {
-        if (error.status === 403 || error.status === 404) {
-          leaveRoom(); showError(error.message);
-        } else {
-          lastConnectionError = true;
-          document.querySelector('.sync-indicator').innerHTML = '<i style="background:#e66b51"></i> Reconnecting';
-        }
+async function sendFrame() {
+  const version = generation, sent = Date.now(), live = state?.phase === 'battle';
+  inFlight++;
+  try {
+    const result = await api(live ? 'frame' : 'state', live
+      ? { ...session, input: { ...movement(), frame: ++frameSequence, events: events.slice(0, 16) } } : session);
+    if (version === generation) {
+      lastSuccess = Math.max(lastSuccess, sent);
+      applyState(result.state, sent);
+    }
+  } catch (error) {
+    if (version === generation && sent >= lastSuccess) {
+      if (error.status === 403 || error.status === 404) {
+        leaveRoom(); showError(error.message);
+      } else {
+        lastConnectionError = true;
+        document.querySelector('.sync-indicator').innerHTML = '<i style="background:#e66b51"></i> Reconnecting';
       }
-    } finally { sending = false; }
+    }
+  } finally { inFlight--; }
+}
+function syncLoop() {
+  const live = state?.phase === 'battle';
+  const now = Date.now();
+  if (session && !busy && inFlight < (live ? 5 : 1) && (live || now - lastLobbyPoll >= 1000)) {
+    if (!live) lastLobbyPoll = now;
+    sendFrame();
   }
-  setTimeout(syncLoop, state?.phase === 'battle' ? 50 : 1000);
+  setTimeout(syncLoop, 50);
 }
 
 function renderPhase() {
@@ -146,133 +186,128 @@ function renderPhase() {
   }
 }
 
-const parts = {
-  hero: ['scarf','rear-leg','front-leg','torso','back-arm','front-arm','head'],
-  boss: ['mantle','front-leg','rear-leg','torso','back-arm','front-arm','head']
-};
-const partNodes = {};
+const skeletons = {};
 async function prepareFighters() {
   try {
     const response = await fetch('/fighters.svg');
     const doc = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
-    const defs = document.importNode(doc.querySelector('defs'), true);
-    $('arena-svg').prepend(defs);
+    $('arena-svg').prepend(document.importNode(doc.querySelector('defs'), true));
     for (const role of ['hero', 'boss']) {
-      const sprite = document.createElementNS(ns, 'g');
-      sprite.id = role + '-sprite';
-      partNodes[role] = {};
-      for (const part of parts[role]) {
-        const node = document.createElementNS(ns, 'use');
-        node.setAttribute('href', '#' + role + '-' + part);
-        sprite.append(node); partNodes[role][part] = node;
-      }
-      $(role + '-sprite').replaceWith(sprite);
+      const rig = createFighterRig(role);
+      $(role + '-sprite').replaceWith(rig.root);
+      skeletons[role] = rig;
     }
     partsReady = true;
   } catch { /* The original idle sprites remain available. */ }
 }
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-function interpolated(role, targetTime) {
-  if (!snapshots.length) return null;
-  let a = snapshots[0], b = snapshots.at(-1);
-  for (let i = 1; i < snapshots.length; i++) {
-    if (snapshots[i].serverTime >= targetTime) {
-      a = snapshots[i-1]; b = snapshots[i]; break;
-    }
-    a = snapshots[i];
+function updateHud(next) {
+  const hp = next?.hp || { hero: 100, boss: 150 };
+  for (const [role, max] of [['hero',100], ['boss',150]]) {
+    text($(role + '-hp'), hp[role] + ' / ' + max);
+    $(role + '-bar').style.width = hp[role] / max * 100 + '%';
+    $(role + '-track').setAttribute('aria-valuenow', hp[role]);
   }
-  const t = a === b ? 0 : clamp((targetTime - a.serverTime) / (b.serverTime - a.serverTime), 0, 1);
-  const f = { ...b.fighters[role] };
-  for (const prop of ['x','y','vy']) f[prop] = a.fighters[role][prop] + (b.fighters[role][prop] - a.fighters[role][prop]) * t;
-  return f;
+  $('ward-indicator').hidden = !next?.shield;
+  text($('ward-indicator'), next?.shield ? 'WARD · ' + next.shield : '');
+  text($('scene-status'), next ? ({ lobby: 'WAITING FOR OPPONENT', battle: 'LIVE BATTLE',
+    resolution: 'MATCH RESOLUTION', finished: 'MATCH COMPLETE' })[next.phase] : 'ARENA PREVIEW');
+  if (!next) text($('round-badge'), 'STANDBY');
+  else if (next.phase === 'finished') text($('round-badge'), 'FINAL');
+  else if (next.phase === 'lobby') text($('round-badge'), 'LOBBY');
 }
-function pose(role, f, now, time) {
-  if (!partsReady) return;
-  const nodes = partNodes[role];
-  const transforms = {};
-  const progress = f.action && f.actionEnd > f.actionStart ? clamp((now - f.actionStart) / (f.actionEnd - f.actionStart), 0, 1) : 0;
-  const pulse = Math.sin(Math.PI * progress);
-  const guard = f.blockUntil > now ? clamp(Math.min((1000 - (f.blockUntil - now)) / 120, (f.blockUntil - now) / 120), 0, 1) : 0;
-  const walk = Math.abs(f.axis || 0) > .1 ? Math.sin(time / 85) * 13 : Math.sin(time / 580) * 1.2;
-  if (role === 'hero') {
-    transforms['rear-leg'] = `rotate(${walk} 85 120)`;
-    transforms['front-leg'] = `rotate(${-walk - (f.action === 'kick' ? 48 * pulse : 0)} 95 120)`;
-    transforms.torso = `rotate(${(f.action === 'heavy' ? 18 * pulse : f.action === 'kick' ? -15 * pulse : 5 * pulse)} 95 120)`;
-    transforms['front-arm'] = f.action === 'punch' || f.action === 'heavy'
-      ? `translate(${18 * pulse} ${-5 * pulse}) rotate(${-12 * pulse} 110 65)`
-      : `rotate(${-60 * guard + 25 * (f.action === 'kick' ? pulse : 0)} 110 65)`;
-    transforms['back-arm'] = `translate(${24 * guard} ${-4 * guard}) rotate(${-35 * guard} 70 90)`;
-    transforms.head = `translate(${f.action === 'heavy' ? 18 * pulse : 4 * pulse} 0)`;
-  } else {
-    transforms['front-leg'] = `rotate(${walk + (f.action === 'kick' ? 47 * pulse : 0)} 100 120)`;
-    transforms['rear-leg'] = `rotate(${-walk} 115 120)`;
-    transforms.torso = `rotate(${f.action === 'heavy' ? -18 * pulse : f.action === 'kick' ? 13 * pulse : -5 * pulse} 100 120)`;
-    transforms['front-arm'] = f.action === 'punch' || f.action === 'heavy'
-      ? `translate(${-18 * pulse} ${-5 * pulse}) rotate(${12 * pulse} 60 65)`
-      : `rotate(${55 * guard - 22 * (f.action === 'kick' ? pulse : 0)} 60 65)`;
-    transforms['back-arm'] = `translate(${-25 * guard} ${-3 * guard}) rotate(${35 * guard} 150 90)`;
-    transforms.head = `translate(${f.action === 'heavy' ? -18 * pulse : -4 * pulse} 0)`;
+
+const num = n => Math.round(n * 10) / 10;
+const rot = (angle, x, y) => 'rotate(' + num(angle) + ' ' + x + ' ' + y + ')';
+const translate = (x, y) => 'translate(' + num(x) + ' ' + num(y) + ')';
+function pose(role, f, motion) {
+  if (partsReady) renderFighterRig(skeletons[role], f, motion);
+}
+
+function prepareSparks() {
+  for (let i = 0; i < 8; i++) {
+    const g = document.createElementNS(ns, 'g');
+    g.innerHTML = '<path d="M0 -11 2 -3 9 0 2 2 0 10 -2 2 -9 0 -2 -3Z" fill="#ffe5a4"/>' +
+      '<path d="M-10 -5l-4 -3 M7 -7l4 -4 M8 5l5 3" fill="none" stroke="#ffad61" stroke-width="1.5" stroke-linecap="round"/>';
+    g.setAttribute('visibility', 'hidden');
+    $('hit-sparks').append(g); sparkNodes.push(g);
   }
-  for (const part of parts[role]) nodes[part].setAttribute('transform', transforms[part] || '');
+}
+function drawSparks(time) {
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    if (time - sparks[i].start >= 220) sparks.splice(i, 1);
+  }
+  sparkNodes.forEach((node, i) => {
+    const spark = sparks[i];
+    const visible = spark && time >= spark.start;
+    attr(node, 'visibility', visible ? 'visible' : 'hidden');
+    if (!visible) return;
+    const p = clamp((time - spark.start) / 220, 0, 1);
+    const scale = (.65 + .55 * (1 - Math.pow(1 - p, 3))) * (1 - p);
+    attr(node, 'transform', translate(spark.x, spark.y) + ' rotate(' + (spark.id * 37 % 90) + ') scale(' + num(scale) + ')');
+    attr(node, 'opacity', num(1 - p));
+  });
+}
+function updateControlsHud(now) {
+  if (!state) return;
+  const fighter = state.fighters[state.role];
+  const remaining = Math.max(0, Math.ceil((fighter.cooldown - now) / 1000));
+  const special = $('special-button');
+  special.disabled = remaining > 0;
+  special.title = remaining ? 'Recharge ' + remaining + 's' : 'Use special';
+  const keyHint = special.querySelector('kbd');
+  if (keyHint) text(keyHint, remaining ? remaining + 's' : 'I');
+  const block = document.querySelector('[data-action="block"]');
+  const left = clamp(fighter.blockUntil - now, 0, 1000);
+  block.classList.toggle('blocking', left > 0);
+  block.style.setProperty('--block-progress', Math.round(left / 10) + '%');
+  const recent = state.last && now - state.last.at < 700;
+  const reveal = $('move-reveal');
+  reveal.hidden = !recent;
+  if (recent) text(reveal, state.last.type === 'hit' ?
+    roleNames[state.last.role].toUpperCase() + ' −' + state.last.amount + ' HP' : state.last.type.toUpperCase());
 }
 function draw(time) {
-  const now = Date.now() + clockOffset;
-  if (state) {
-    for (const [role, max] of [['hero',100], ['boss',150]]) {
-      const hp = state.hp[role];
-      $(role + '-hp').textContent = hp + ' / ' + max;
-      $(role + '-bar').style.width = hp / max * 100 + '%';
-      $(role + '-track').setAttribute('aria-valuenow', hp);
-    }
-    $('ward-indicator').hidden = !state.shield;
-    $('ward-indicator').textContent = state.shield ? 'WARD · ' + state.shield : '';
-    for (const role of ['hero','boss']) {
-      const own = role === state.role;
-      const f = interpolated(role, own ? now : now - 85) || state.fighters[role];
-      let x = f.x, y = f.y;
-      if (own && state.phase === 'battle') {
-        const lag = clamp(now - snapshots.at(-1).serverTime, 0, 100) / 1000;
-        x = clamp(x + movement().axis * 245 * (f.crouch && y === 0 ? .45 : 1) * lag, 85, 715);
-        if (y > 0 || f.vy > 0) y = Math.max(0, y + f.vy * lag - 525 * lag * lag);
-      }
-      const size = role === 'hero' ? 1.05 : 1.15;
-      const flip = role === 'hero' ? f.facing : -f.facing;
-      const crouch = f.crouch && y < 1 ? .72 : 1;
-      const bob = state.phase === 'battle' && !f.axis && y < 1 ? Math.sin(time / 420) * 1.3 : 0;
-      $(role + '-position').setAttribute('transform', `translate(${x} ${309-y+bob}) scale(${flip*size} ${size*crouch}) translate(-100 -203)`);
-      $(role + '-shadow').setAttribute('cx', x);
-      $(role + '-shadow').setAttribute('opacity', Math.max(.25, .7 - y / 500));
-      pose(role, f, now, time);
-      const guarding = f.blockUntil > now;
-      $(role + '-fighter').style.filter = guarding ? 'drop-shadow(0 0 8px #f3b86e)' :
-        f.action === 'special' ? 'drop-shadow(0 0 13px #d39aff)' : '';
-    }
-    const remaining = Math.max(0, Math.ceil((state.fighters[state.role].cooldown - now) / 1000));
-    const special = $('special-button');
-    special.disabled = remaining > 0;
-    special.title = remaining ? 'Recharge ' + remaining + 's' : 'Use special';
-    const keyHint = special.querySelector('kbd');
-    if (keyHint) {
-      const hint = remaining ? remaining + 's' : 'I';
-      if (keyHint.textContent !== hint) keyHint.textContent = hint;
-    }
-    const block = document.querySelector('[data-action="block"]');
-    const blockLeft = clamp(state.fighters[state.role].blockUntil - now, 0, 1000);
-    block.classList.toggle('blocking', blockLeft > 0);
-    block.style.setProperty('--block-progress', blockLeft / 10 + '%');
-    const reveal = $('move-reveal');
-    const recent = state.last && now - state.last.at < 700;
-    reveal.hidden = !recent;
-    if (recent) reveal.textContent = state.last.type === 'hit' ?
-      roleNames[state.last.role].toUpperCase() + ' −' + state.last.amount + ' HP' : state.last.type.toUpperCase();
-    $('scene-status').textContent = ({ lobby: 'WAITING FOR OPPONENT', battle: 'LIVE BATTLE',
-      resolution: 'MATCH RESOLUTION', finished: 'MATCH COMPLETE' })[state.phase];
-    if (state.phase === 'finished') $('round-badge').textContent = 'FINAL';
-  } else {
-    for (const role of ['hero','boss']) pose(role, { axis: 0 }, now, time);
+  const elapsed = lastFrame ? time - lastFrame : 16.67;
+  const dt = clamp(elapsed, 0, 50);
+  lastFrame = time;
+  if (elapsed > 250) localTrack = null;
+  const now = clock.now(Date.now());
+  for (const role of ['hero','boss']) {
+    const own = state?.role === role;
+    const renderTime = own ? now : now - clock.delay;
+    const f = state ? sampleFighter(snapshots, role, renderTime) : {
+      x: role === 'hero' ? 255 : 545, y: 0, vy: 0, axis: 0, facing: role === 'hero' ? 1 : -1
+    };
+    if (!f) continue;
+    let x = f.x, y = f.y;
+    if (own && state.phase === 'battle') {
+      const latest = snapshots.at(-1);
+      localTrack = updateLocal(localTrack, latest.fighters[role], movement(), now, latest.serverTime, dt);
+      x = localTrack.x; y = localTrack.y;
+      f.axis = movement().axis;
+    } else if (own) localTrack = null;
+    const size = role === 'hero' ? 1.05 : 1.15;
+    const motion = updateRig(rigs[role], f, renderTime, dt, reducedMotion.matches, { x, scale: size });
+    const flip = partsReady ? f.facing : (role === 'hero' ? f.facing : -f.facing);
+    const crouch = partsReady ? 1 : 1 - .28 * motion.crouch;
+    const bob = !partsReady && state?.phase === 'battle' ? motion.breath * .9 : 0;
+    attr($(role + '-position'), 'transform', translate(x, 309 - y + bob) +
+      ' scale(' + num(flip * size * 100) / 100 + ' ' + num(size * crouch * 100) / 100 + ') translate(-100 -203)');
+    attr($(role + '-shadow'), 'cx', num(x));
+    attr($(role + '-shadow'), 'opacity', num(Math.max(.25, .7 - y / 500)));
+    pose(role, f, motion);
+    const filter = motion.guard > .1 ? 'drop-shadow(0 0 ' + num(8 * motion.guard) + 'px #f3b86e)' :
+      f.action === 'special' ? 'drop-shadow(0 0 13px #d39aff)' : '';
+    const body = $(role + '-fighter');
+    if (body.style.filter !== filter) body.style.filter = filter;
   }
+  if (state && Math.floor(now / 100) !== lastHudSecond) {
+    lastHudSecond = Math.floor(now / 100); updateControlsHud(now);
+  } else if (!state) $('move-reveal').hidden = true;
+  drawSparks(time);
   requestAnimationFrame(draw);
 }
+prepareSparks();
 
 $('controls').addEventListener('submit', event => {
   if (event.target.id !== 'join-form') return;

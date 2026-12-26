@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { calculatePose, solveLimb, sampleTrack, walkFoot } from './public/fighter-rig.js';
+
+test('two bone joints retain their lengths for vertical and unreachable targets', () => {
+  for (const target of [[0, 60], [100, 0], [0, 0], [-30, 25]]) {
+    const { joint, end } = solveLimb([0, 0], target, [20, 10], 32, 30);
+    assert.ok(Math.abs(Math.hypot(...joint) - 32) < .001);
+    assert.ok(Math.abs(Math.hypot(end[0]-joint[0], end[1]-joint[1]) - 30) < .001);
+  }
+});
+
+test('combat poses shift the body and extend the striking limb', () => {
+  const idle = calculatePose({}, {});
+  const punch = calculatePose({ action: 'punch' }, { progress: .45 });
+  const kick = calculatePose({ action: 'kick' }, { progress: .45 });
+  const guard = calculatePose({}, { guard: 1 });
+  const crouch = calculatePose({}, { crouch: 1 });
+  assert.ok(punch.root[0] > idle.root[0]);
+  assert.ok(punch.frontHand[0] > idle.frontHand[0]);
+  assert.ok(kick.frontFoot[1] < idle.frontFoot[1]);
+  assert.ok(guard.frontHand[1] < idle.frontHand[1]);
+  assert.ok(crouch.root[1] > idle.root[1]);
+});
+
+test('cubic tracks pass through authored poses', () => {
+  const a = calculatePose({}, {});
+  const b = { ...a, root: [10, 0] };
+  assert.deepEqual(sampleTrack([[0, a], [.5, b], [1, a]], .5).root, b.root);
+});
+
+test('walking alternates planted steps and lifted swings', () => {
+  const planted = walkFoot(Math.PI / 2);
+  const swing = walkFoot(1.62 * Math.PI);
+  assert.ok(planted[1] >= 185);
+  assert.ok(swing[1] < planted[1] - 10);
+  assert.deepEqual(walkFoot(0), walkFoot(2 * Math.PI));
+  const idle = calculatePose({}, {});
+  assert.ok(idle.frontFoot[0] - idle.backFoot[0] < 65);
+});

@@ -54,6 +54,31 @@ test('attacks require range and input events are only applied once', () => {
   assert.equal(room.fighters.hero.action, null);
 });
 
+test('late input frames do not reverse movement or replay actions', () => {
+  const { room } = pair();
+  applyInput(room, 'hero', { frame: 3, axis: 1, events: [{ id: 1, move: 'block' }] }, 1000);
+  applyInput(room, 'hero', { frame: 2, axis: -1, events: [{ id: 2, move: 'jump' }] }, 1050);
+  assert.equal(room.fighters.hero.axis, 1);
+  assert.equal(room.fighters.hero.vy, 0);
+  assert.equal(room.fighters.hero.ack, 1);
+  applyInput(room, 'hero', { frame: 4, axis: 0, events: [{ id: 2, move: 'jump' }] }, 1100);
+  assert.ok(room.fighters.hero.vy > 0);
+});
+
+test('landed hits carry contact coordinates and misses do not spark', () => {
+  const { room, hero } = pair();
+  room.fighters.hero.x = 350;
+  room.fighters.boss.x = 430;
+  input(room, 'hero', 'punch', 1, 1000);
+  advanceRoom(room, 33, 1200);
+  const hits = publicState(room, hero.token, 1200).hits;
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].x, 402);
+  assert.ok(hits[0].y > 0 && hits[0].y < 309);
+  advanceRoom(room, 33, 1900);
+  assert.equal(publicState(room, hero.token, 1900).hits.length, 0);
+});
+
 test('specials recharge after 45 seconds', () => {
   const { room } = pair();
   room.hp.hero = 50;

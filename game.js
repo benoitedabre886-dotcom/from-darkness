@@ -12,14 +12,14 @@ const ROLES = ['hero', 'boss'];
 
 function fighter(x) {
   return { x, y: 0, vy: 0, crouch: false, axis: 0, facing: 1, action: null,
-    actionStart: 0, actionEnd: 0, hit: false, blockUntil: 0, cooldown: 0, ack: 0 };
+    actionStart: 0, actionEnd: 0, hit: false, blockUntil: 0, cooldown: 0, ack: 0, frame: 0 };
 }
 
 export function createRoom(code, now = Date.now()) {
   return {
     code, phase: 'lobby', players: [], hp: { hero: 100, boss: 150 }, shield: 0,
     fighters: { hero: fighter(255), boss: { ...fighter(545), facing: -1 } },
-    winner: null, last: null, eventId: 0, created: now, updated: now, lastSeen: now
+    winner: null, last: null, hits: [], eventId: 0, created: now, updated: now, lastSeen: now
   };
 }
 
@@ -74,6 +74,10 @@ function action(room, role, move, now) {
 export function applyInput(room, role, input = {}, now = Date.now()) {
   if (!ROLES.includes(role) || room.phase !== 'battle') return;
   const f = room.fighters[role];
+  if (Number.isSafeInteger(input.frame)) {
+    if (input.frame <= f.frame) return;
+    f.frame = input.frame;
+  }
   f.axis = Number.isFinite(input.axis) ? Math.max(-1, Math.min(1, input.axis)) : 0;
   f.crouch = input.crouch === true;
   f.inputAt = now;
@@ -128,6 +132,13 @@ export function advanceRoom(room, dtMs, now = Date.now()) {
   }
   for (const hit of hits) {
     let amount = hit.amount;
+    const target = room.fighters[hit.target];
+    room.hits.push({
+      id: ++room.eventId, at: now, target: hit.target,
+      x: target.x + target.facing * 28,
+      y: 309 - target.y - (target.crouch ? 72 : 125) * (hit.target === 'boss' ? 1.15 : 1.05)
+    });
+    room.hits = room.hits.slice(-8);
     if (hit.target === 'boss' && room.shield) {
       const absorbed = Math.min(room.shield, amount);
       room.shield -= absorbed;
@@ -149,6 +160,7 @@ export function publicState(room, token, now = Date.now()) {
   return {
     code: room.code, role: player.role, phase: room.phase, players: room.players.length,
     hp: { ...room.hp }, shield: room.shield, serverTime: now,
-    fighters: structuredClone(room.fighters), last: room.last, winner: room.winner
+    fighters: structuredClone(room.fighters), last: room.last, winner: room.winner,
+    hits: room.hits.filter(hit => now - hit.at < 600)
   };
 }

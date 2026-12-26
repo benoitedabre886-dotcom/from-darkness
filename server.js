@@ -11,6 +11,8 @@ const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/motion.js', ['motion.js', 'text/javascript; charset=utf-8']],
+  ['/fighter-rig.js', ['fighter-rig.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/arena.svg', ['arena.svg', 'image/svg+xml']],
   ['/fighters.svg', ['fighters.svg', 'image/svg+xml']]
