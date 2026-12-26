@@ -36,6 +36,16 @@ export function sampleFighter(snapshots, role, time) {
   return { ...snapshots.at(-1).fighters[role] };
 }
 
+export function reactionFor(hits, role, time, facing) {
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const hit = hits[i], age = time - hit.at;
+    if (hit.target === role && age >= 0 && age < 380) {
+      return { age, zone: hit.zone || 'body', direction: (hit.direction || -facing) * facing };
+    }
+  }
+  return null;
+}
+
 export function attackEnvelope(progress) {
   const p = clamp(progress, 0, 1);
   if (p < .22) return blend(0, -.22, ease(p / .22));

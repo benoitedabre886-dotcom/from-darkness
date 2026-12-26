@@ -73,7 +73,9 @@ test('landed hits carry contact coordinates and misses do not spark', () => {
   advanceRoom(room, 33, 1200);
   const hits = publicState(room, hero.token, 1200).hits;
   assert.equal(hits.length, 1);
-  assert.equal(hits[0].x, 402);
+  assert.equal(hits[0].x, 422);
+  assert.equal(hits[0].zone, 'face');
+  assert.equal(hits[0].direction, 1);
   assert.ok(hits[0].y > 0 && hits[0].y < 309);
   advanceRoom(room, 33, 1900);
   assert.equal(publicState(room, hero.token, 1900).hits.length, 0);

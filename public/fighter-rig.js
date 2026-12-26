@@ -2,13 +2,13 @@ import { clamp, blend, ease } from './motion.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const neutral = {
-  root: [0, 0], lean: 3, head: -3,
-  frontFoot: [113, 193, 0], backFoot: [77, 193, 0],
-  frontHand: [130, 65], backHand: [91, 78]
+  root: [0, 0], lean: 4, head: -4,
+  frontFoot: [120, 193, 0], backFoot: [72, 193, 0],
+  frontHand: [151, 72], backHand: [77, 100]
 };
 const pose = (changes = {}) => ({ ...neutral, ...changes });
 const guard = pose({ root: [-5, 3], lean: -7, head: 5,
-  frontHand: [127, 49], backHand: [101, 72] });
+  frontHand: [143, 57], backHand: [84, 85] });
 const crouch = pose({ root: [0, 22], lean: 12, head: -8,
   frontHand: [139, 99], backHand: [81, 111] });
 const airborne = pose({ root: [0, -2], lean: 8, head: -5,
@@ -17,23 +17,23 @@ const airborne = pose({ root: [0, -2], lean: 8, head: -5,
 const tracks = {
   punch: [
     [0, neutral],
-    [.22, pose({ root: [-5, 2], lean: -8, head: 4, frontHand: [129, 78], backHand: [78, 91] })],
-    [.45, pose({ root: [10, 0], lean: 16, head: -11, frontFoot: [150, 191, 0], frontHand: [177, 63], backHand: [85, 87] })],
-    [.62, pose({ root: [11, 1], lean: 17, head: -10, frontFoot: [150, 191, 0], frontHand: [173, 67], backHand: [85, 88] })],
+    [.22, pose({ root: [-5, 2], lean: -8, head: 4, frontHand: [132, 82], backHand: [75, 100] })],
+    [.45, pose({ root: [10, 0], lean: 16, head: -11, frontFoot: [150, 191, 0], frontHand: [198, 68], backHand: [76, 100] })],
+    [.62, pose({ root: [11, 1], lean: 17, head: -10, frontFoot: [150, 191, 0], frontHand: [196, 70], backHand: [76, 100] })],
     [1, neutral]
   ],
   kick: [
     [0, neutral],
     [.22, pose({ root: [-10, 1], lean: -12, head: 7, frontFoot: [126, 165, -12], frontHand: [135, 78], backHand: [68, 86] })],
-    [.45, pose({ root: [-14, 0], lean: -27, head: 15, frontFoot: [174, 120, -12], frontHand: [124, 72], backHand: [65, 82] })],
-    [.62, pose({ root: [-13, 0], lean: -24, head: 13, frontFoot: [167, 128, -8], frontHand: [127, 74], backHand: [67, 83] })],
+    [.45, pose({ root: [-14, 0], lean: -27, head: 15, frontFoot: [176, 118, -12], frontHand: [145, 74], backHand: [75, 96] })],
+    [.62, pose({ root: [-13, 0], lean: -24, head: 13, frontFoot: [173, 120, -8], frontHand: [140, 76], backHand: [75, 96] })],
     [1, neutral]
   ],
   heavy: [
     [0, neutral],
     [.22, pose({ root: [-12, 3], lean: -19, head: 9, frontFoot: [142, 191, 0], frontHand: [124, 48], backHand: [64, 73] })],
-    [.45, pose({ root: [15, 2], lean: 24, head: -15, frontFoot: [152, 191, 0], frontHand: [174, 79], backHand: [92, 91] })],
-    [.62, pose({ root: [17, 3], lean: 27, head: -16, frontFoot: [152, 191, 0], frontHand: [175, 84], backHand: [93, 93] })],
+    [.45, pose({ root: [15, 2], lean: 24, head: -15, frontFoot: [152, 191, 0], frontHand: [211, 79], backHand: [76, 100] })],
+    [.62, pose({ root: [17, 3], lean: 27, head: -16, frontFoot: [152, 191, 0], frontHand: [211, 84], backHand: [76, 100] })],
     [1, neutral]
   ],
   special: [
@@ -118,8 +118,8 @@ export function calculatePose(fighter, motion) {
     lean: 3 + w * (2 + 4 * (motion.travel || 0)), head: -3 - w * 2,
     frontFoot: mixValue(neutral.frontFoot, frontStep, w),
     backFoot: mixValue(neutral.backFoot, backStep, w),
-    frontHand: [130 - swing, 65 + Math.abs(swing) * .2],
-    backHand: [91 + swing, 78 + Math.abs(swing) * .2]
+    frontHand: [151 - swing, 72 + Math.abs(swing) * .2],
+    backHand: [77 + swing, 100 + Math.abs(swing) * .2]
   });
   base = mixPose(base, crouch, motion.crouch || 0);
   const jumpWeight = ease(clamp((fighter.y || 0) / 35, 0, 1));
@@ -131,7 +131,23 @@ export function calculatePose(fighter, motion) {
     const weight = Math.min(ease(p / .12), ease((1 - p) / .18));
     base = mixPose(base, sampleTrack(track, p), weight);
   }
+  if (motion.reaction) {
+    const { age, direction, zone } = motion.reaction;
+    const recoil = hitRecoil(age);
+    const sign = direction || -1;
+    base = { ...base, root: [base.root[0] + sign * 4 * recoil, base.root[1] + 2 * recoil],
+      lean: base.lean + sign * (zone === 'face' ? 12 : 16) * recoil,
+      head: base.head + sign * (zone === 'face' ? 25 : 5) * recoil };
+  }
   return base;
+}
+
+// Quick contact followed by a damped return to the fighting stance.
+export function hitRecoil(age) {
+  if (age < 0 || age >= 380) return 0;
+  if (age < 55) return ease(age / 55);
+  const t = (age - 55) / 325;
+  return (1 - ease(t)) * Math.cos(t * Math.PI * 1.35);
 }
 
 const element = (name, attrs = {}) => {
@@ -207,7 +223,7 @@ export function renderFighterRig(rig, fighter, motion) {
   const bodyTransform = translate(p.root) + ' rotate(' + fmt(p.lean) + ' 95 120)';
   setTransform(rig.body, bodyTransform);
   setTransform(rig.cape, bodyTransform + ' rotate(' + fmt((motion.breath || 0) * 1.5) + ' 90 50)');
-  setTransform(rig.head, bodyTransform + ' rotate(' + fmt(p.head) + ' 98 48)');
+  setTransform(rig.head, bodyTransform + ' rotate(' + fmt(p.head) + ' 98 55)');
   const boss = rig.role === 'boss';
   for (const [name, anchor, target, bend] of [
     ['backLeg', [86,118], p.backFoot, [35, 5]],

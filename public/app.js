@@ -1,4 +1,4 @@
-import { clamp, MotionClock, sampleFighter, createRig, updateRig, updateLocal } from './motion.js';
+import { clamp, MotionClock, sampleFighter, createRig, updateRig, updateLocal, reactionFor } from './motion.js';
 import { createFighterRig, renderFighterRig } from './fighter-rig.js';
 
 const $ = id => document.getElementById(id);
@@ -288,6 +288,7 @@ function draw(time) {
     } else if (own) localTrack = null;
     const size = role === 'hero' ? 1.05 : 1.15;
     const motion = updateRig(rigs[role], f, renderTime, dt, reducedMotion.matches, { x, scale: size });
+    motion.reaction = reactionFor(state?.hits || [], role, renderTime, f.facing);
     const flip = partsReady ? f.facing : (role === 'hero' ? f.facing : -f.facing);
     const crouch = partsReady ? 1 : 1 - .28 * motion.crouch;
     const bob = !partsReady && state?.phase === 'battle' ? motion.breath * .9 : 0;

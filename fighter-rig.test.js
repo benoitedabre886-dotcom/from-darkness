@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculatePose, solveLimb, sampleTrack, walkFoot } from './public/fighter-rig.js';
+import { calculatePose, solveLimb, sampleTrack, walkFoot, hitRecoil } from './public/fighter-rig.js';
 
 test('two bone joints retain their lengths for vertical and unreachable targets', () => {
   for (const target of [[0, 60], [100, 0], [0, 0], [-30, 25]]) {
@@ -37,4 +37,13 @@ test('walking alternates planted steps and lifted swings', () => {
   assert.deepEqual(walkFoot(0), walkFoot(2 * Math.PI));
   const idle = calculatePose({}, {});
   assert.ok(idle.frontFoot[0] - idle.backFoot[0] < 65);
+});
+
+test('face impacts snap the head back and settle into the stance', () => {
+  const idle = calculatePose({}, {});
+  const hit = calculatePose({}, { reaction: { age: 55, zone: 'face', direction: -1 } });
+  const bodyHit = calculatePose({}, { reaction: { age: 55, zone: 'body', direction: -1 } });
+  assert.ok(hit.head < bodyHit.head && bodyHit.head < idle.head);
+  assert.equal(hitRecoil(380), 0);
+  assert.deepEqual(calculatePose({}, { reaction: { age: 400, zone: 'face', direction: -1 } }), idle);
 });

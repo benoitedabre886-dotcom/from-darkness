@@ -127,16 +127,19 @@ export function advanceRoom(room, dtMs, now = Date.now()) {
     f.hit = true;
     if (Math.abs(f.x - other.x) <= move.range && Math.abs(f.y - other.y) < 65 &&
         (other.x - f.x) * f.facing >= 0 && now >= other.blockUntil) {
-      hits.push({ role, target, amount: randomInt(move.min, move.max + 1) });
+      hits.push({ role, target, move: f.action, amount: randomInt(move.min, move.max + 1) });
     }
   }
   for (const hit of hits) {
     let amount = hit.amount;
     const target = room.fighters[hit.target];
+    const zone = hit.move === 'punch' && Math.abs(room.fighters[hit.role].y - target.y) < 35 &&
+      !target.crouch ? 'face' : 'body';
     room.hits.push({
       id: ++room.eventId, at: now, target: hit.target,
-      x: target.x + target.facing * 28,
-      y: 309 - target.y - (target.crouch ? 72 : 125) * (hit.target === 'boss' ? 1.15 : 1.05)
+      zone, direction: room.fighters[hit.role].facing,
+      x: target.x + target.facing * (zone === 'face' ? 8 : 28),
+      y: 309 - target.y - (zone === 'face' ? 166 : target.crouch ? 72 : 125) * (hit.target === 'boss' ? 1.15 : 1.05)
     });
     room.hits = room.hits.slice(-8);
     if (hit.target === 'boss' && room.shield) {

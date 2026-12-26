@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MotionClock, sampleFighter, attackEnvelope, createRig, updateRig, updateLocal } from './public/motion.js';
+import { MotionClock, sampleFighter, attackEnvelope, createRig, updateRig, updateLocal, reactionFor } from './public/motion.js';
 
 test('clock smooths jitter and adapts interpolation delay', () => {
   const clock = new MotionClock();
@@ -55,4 +55,12 @@ test('walking follows rendered displacement and stops at the arena edge', () => 
   assert.ok(stopped.walkWeight < moving.walkWeight);
   const backward = updateRig(rig, fighter, 48, 16, false, { x: 100, scale: 1 });
   assert.ok(Math.abs(backward.gait) < .001);
+});
+
+test('reactions follow the target and render clock', () => {
+  const hits = [{ target: 'hero', at: 1000, zone: 'face', direction: -1 }];
+  assert.deepEqual(reactionFor(hits, 'hero', 1050, 1), { age: 50, zone: 'face', direction: -1 });
+  assert.equal(reactionFor(hits, 'boss', 1050, -1), null);
+  assert.equal(reactionFor(hits, 'hero', 990, 1), null);
+  assert.equal(reactionFor(hits, 'hero', 1400, 1), null);
 });
