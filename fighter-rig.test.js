@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculatePose, solveLimb, sampleTrack, walkFoot, hitRecoil } from './public/fighter-rig.js';
+import { calculatePose, solveLimb, sampleTrack, walkFoot, hitRecoil, createFighterRig } from './public/fighter-rig.js';
 
 test('two bone joints retain their lengths for vertical and unreachable targets', () => {
   for (const target of [[0, 60], [100, 0], [0, 0], [-30, 25]]) {
@@ -46,4 +46,31 @@ test('face impacts snap the head back and settle into the stance', () => {
   assert.ok(hit.head < bodyHit.head && bodyHit.head < idle.head);
   assert.equal(hitRecoil(380), 0);
   assert.deepEqual(calculatePose({}, { reaction: { age: 400, zone: 'face', direction: -1 } }), idle);
+});
+
+test('both fighters keep the rear forearm and fist in front of the torso', () => {
+  class Node {
+    children = [];
+    setAttribute() {}
+    append(...nodes) {
+      for (const node of nodes) {
+        if (node.parent) node.parent.children.splice(node.parent.children.indexOf(node), 1);
+        node.parent = this;
+        this.children.push(node);
+      }
+    }
+  }
+  const original = globalThis.document;
+  globalThis.document = { createElementNS: () => new Node() };
+  try {
+    for (const role of ['hero', 'boss']) {
+      const rig = createFighterRig(role);
+      const order = rig.root.children;
+      assert.ok(order.indexOf(rig.limbs.backArm.b) > order.indexOf(rig.body));
+      assert.ok(order.indexOf(rig.limbs.backArm.tip) > order.indexOf(rig.body));
+      const ready = calculatePose({}, {});
+      assert.ok(ready.backHand[0] > 110);
+      assert.ok(ready.frontHand[0] - ready.backHand[0] > 20);
+    }
+  } finally { globalThis.document = original; }
 });

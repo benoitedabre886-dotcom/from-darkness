@@ -4,42 +4,42 @@ const NS = 'http://www.w3.org/2000/svg';
 const neutral = {
   root: [0, 0], lean: 4, head: -4,
   frontFoot: [129, 193, 0], backFoot: [67, 193, 0],
-  frontHand: [150, 71], backHand: [119, 82]
+  frontHand: [157, 68], backHand: [128, 87]
 };
 const pose = (changes = {}) => ({ ...neutral, ...changes });
 const guard = pose({ root: [-5, 3], lean: -7, head: 5,
-  frontHand: [140, 50], backHand: [132, 77] });
+  frontHand: [148, 52], backHand: [137, 78] });
 const crouch = pose({ root: [0, 22], lean: 12, head: -8,
-  frontHand: [139, 99], backHand: [81, 111] });
+  frontHand: [147, 96], backHand: [122, 108] });
 const airborne = pose({ root: [0, -2], lean: 8, head: -5,
   frontFoot: [130, 169, 18], backFoot: [57, 172, -18],
-  frontHand: [137, 65], backHand: [76, 77] });
+  frontHand: [150, 65], backHand: [122, 80] });
 const tracks = {
   punch: [
     [0, neutral],
-    [.22, pose({ root: [-5, 2], lean: -8, head: 4, frontHand: [132, 82], backHand: [75, 100] })],
-    [.45, pose({ root: [10, 0], lean: 16, head: -11, frontFoot: [150, 191, 0], frontHand: [198, 68], backHand: [76, 100] })],
-    [.62, pose({ root: [11, 1], lean: 17, head: -10, frontFoot: [150, 191, 0], frontHand: [196, 70], backHand: [76, 100] })],
+    [.22, pose({ root: [-5, 2], lean: -8, head: 4, frontHand: [132, 82], backHand: [120, 87] })],
+    [.45, pose({ root: [10, 0], lean: 16, head: -11, frontFoot: [150, 191, 0], frontHand: [198, 68], backHand: [122, 85] })],
+    [.62, pose({ root: [11, 1], lean: 17, head: -10, frontFoot: [150, 191, 0], frontHand: [196, 70], backHand: [122, 85] })],
     [1, neutral]
   ],
   kick: [
     [0, neutral],
-    [.22, pose({ root: [-10, 1], lean: -12, head: 7, frontFoot: [126, 165, -12], frontHand: [135, 78], backHand: [68, 86] })],
-    [.45, pose({ root: [-14, 0], lean: -27, head: 15, frontFoot: [176, 118, -12], frontHand: [145, 74], backHand: [75, 96] })],
-    [.62, pose({ root: [-13, 0], lean: -24, head: 13, frontFoot: [173, 120, -8], frontHand: [140, 76], backHand: [75, 96] })],
+    [.22, pose({ root: [-10, 1], lean: -12, head: 7, frontFoot: [126, 165, -12], frontHand: [150, 70], backHand: [120, 85] })],
+    [.45, pose({ root: [-14, 0], lean: -27, head: 15, frontFoot: [176, 118, -12], frontHand: [150, 70], backHand: [120, 85] })],
+    [.62, pose({ root: [-13, 0], lean: -24, head: 13, frontFoot: [173, 120, -8], frontHand: [150, 70], backHand: [120, 85] })],
     [1, neutral]
   ],
   heavy: [
     [0, neutral],
-    [.22, pose({ root: [-12, 3], lean: -19, head: 9, frontFoot: [142, 191, 0], frontHand: [124, 48], backHand: [64, 73] })],
-    [.45, pose({ root: [15, 2], lean: 24, head: -15, frontFoot: [152, 191, 0], frontHand: [211, 79], backHand: [76, 100] })],
-    [.62, pose({ root: [17, 3], lean: 27, head: -16, frontFoot: [152, 191, 0], frontHand: [211, 84], backHand: [76, 100] })],
+    [.22, pose({ root: [-12, 3], lean: -19, head: 9, frontFoot: [142, 191, 0], frontHand: [135, 48], backHand: [118, 83] })],
+    [.45, pose({ root: [15, 2], lean: 24, head: -15, frontFoot: [152, 191, 0], frontHand: [211, 79], backHand: [122, 85] })],
+    [.62, pose({ root: [17, 3], lean: 27, head: -16, frontFoot: [152, 191, 0], frontHand: [211, 84], backHand: [122, 85] })],
     [1, neutral]
   ],
   special: [
     [0, neutral],
-    [.3, pose({ root: [-4, 5], lean: -8, head: 8, frontHand: [129, 92], backHand: [70, 90] })],
-    [.55, pose({ root: [0, 0], lean: -5, head: -8, frontHand: [139, 35], backHand: [73, 39] })],
+    [.3, pose({ root: [-4, 5], lean: -8, head: 8, frontHand: [147, 92], backHand: [120, 88] })],
+    [.55, pose({ root: [0, 0], lean: -5, head: -8, frontHand: [148, 35], backHand: [119, 39] })],
     [1, neutral]
   ]
 };
@@ -118,8 +118,8 @@ export function calculatePose(fighter, motion) {
     lean: 3 + w * (2 + 4 * (motion.travel || 0)), head: -3 - w * 2,
     frontFoot: mixValue(neutral.frontFoot, frontStep, w),
     backFoot: mixValue(neutral.backFoot, backStep, w),
-    frontHand: [150 - swing * .4, 71 + Math.abs(swing) * .2],
-    backHand: [119 + swing * .4, 82 + Math.abs(swing) * .2]
+  frontHand: [157 - swing * .4, 68 + Math.abs(swing) * .2],
+    backHand: [128 + swing * .4, 87 + Math.abs(swing) * .2]
   });
   base = mixPose(base, crouch, motion.crouch || 0);
   const jumpWeight = ease(clamp((fighter.y || 0) / 35, 0, 1));
@@ -214,7 +214,9 @@ export function createFighterRig(role) {
     backLeg: limb(role, 'leg'), frontLeg: limb(role, 'leg'),
     backArm: limb(role, 'arm'), frontArm: limb(role, 'arm')
   };
-  root.append(cape, limbs.backLeg.group, limbs.frontLeg.group, limbs.backArm.group, body, limbs.frontArm.group, head);
+  // Keep the rear upper arm behind the torso, with its forearm and fist visible in front.
+  root.append(cape, limbs.backLeg.group, limbs.frontLeg.group, limbs.backArm.group, body,
+    limbs.backArm.b, limbs.backArm.tip, limbs.frontArm.group, head);
   return { role, root, cape, body, head, limbs };
 }
 
@@ -234,7 +236,7 @@ export function renderFighterRig(rig, fighter, motion) {
     const l = rig.limbs[name];
     const start = l.leg ? [anchor[0]+p.root[0], anchor[1]+p.root[1]] : rotatePoint(anchor, p.lean, pivot, p.root);
     // Hands follow the torso's shoulder width on the larger Boss.
-    const hand = [target[0] + (!l.leg && boss ? name === 'frontArm' ? 20 : -14 : 0), target[1]];
+    const hand = [target[0] + (!l.leg && boss ? name === 'frontArm' ? 20 : -4 : 0), target[1]];
     const pole = [start[0] + bend[0], start[1] + bend[1]];
     const { joint, end } = solveLimb(start, hand, pole, l.upper, l.lower);
     placeBone(l.a, start, joint, l.upper);
