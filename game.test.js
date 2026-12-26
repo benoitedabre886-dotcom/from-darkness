@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRoom, joinRoom, applyInput, advanceRoom, publicState, BLOCK_MS, BLOCK_RECOVERY_MS, SPECIAL_MS } from './game.js';
+import { createRoom, joinRoom, applyInput, advanceRoom, publicState, BLOCK_MS, BLOCK_RECOVERY_MS,
+  HERO_CHARGE, WAVE_CAST_MS, WAVE_SPEED, SPECIAL_MS } from './game.js';
 import { makeServer } from './server.js';
 
 function pair() {
@@ -82,19 +83,54 @@ test('landed hits carry contact coordinates and misses do not spark', () => {
   assert.equal(publicState(room, hero.token, 1900).hits.length, 0);
 });
 
-test('specials recharge after 45 seconds', () => {
+test('Hero charges from actual regular damage and spends charge on the wave', () => {
   const { room } = pair();
-  room.hp.hero = 50;
+  room.fighters.hero.x = 350;
+  room.fighters.boss.x = 430;
   input(room, 'hero', 'special', 1, 1000);
-  assert.equal(room.hp.hero, 75);
-  assert.equal(room.fighters.hero.cooldown, 1000 + SPECIAL_MS);
-  advanceRoom(room, 33, 1700);
-  input(room, 'hero', 'special', 2, 1700);
-  assert.equal(room.hp.hero, 75);
-  input(room, 'hero', 'special', 3, 46000);
-  assert.equal(room.hp.hero, 100);
-  input(room, 'boss', 'special', 1, 46000);
+  assert.equal(room.waves.length, 0);
+  input(room, 'hero', 'heavy', 2, 1100);
+  advanceRoom(room, 0, 1424);
+  assert.equal(room.fighters.hero.charge, 150 - room.hp.boss);
+  advanceRoom(room, 0, 1820);
+  input(room, 'hero', 'heavy', 3, 1900);
+  advanceRoom(room, 0, 2224);
+  assert.equal(room.fighters.hero.charge, HERO_CHARGE);
+  advanceRoom(room, 0, 2620);
+  const hp = room.hp.boss;
+  input(room, 'hero', 'special', 4, 2700);
+  assert.equal(room.fighters.hero.charge, 0);
+  advanceRoom(room, 0, 3000);
+  assert.equal(room.hp.boss, hp - 25);
+  assert.equal(room.fighters.hero.charge, 0);
+});
+
+test('wave crosses the arena, ignores jumping and can only be blocked', () => {
+  for (const blocked of [false, true]) {
+    const { room } = pair();
+    room.fighters.hero.x = 85;
+    room.fighters.boss.x = 715;
+    room.fighters.boss.y = 100;
+    room.fighters.hero.charge = HERO_CHARGE;
+    room.shield = 25;
+    input(room, 'hero', 'special', 1, 1000);
+    const contact = 1000 + WAVE_CAST_MS + Math.ceil(630 / WAVE_SPEED * 1000);
+    if (blocked) input(room, 'boss', 'block', 1, contact - 50);
+    advanceRoom(room, 0, contact - 1);
+    assert.equal(room.hp.boss, 150);
+    advanceRoom(room, 0, contact);
+    assert.equal(room.hp.boss, blocked ? 150 : 125);
+    assert.equal(room.shield, 25);
+    advanceRoom(room, 0, contact + 20);
+    assert.equal(room.hp.boss, blocked ? 150 : 125);
+  }
+});
+
+test('Boss Iron Ward retains its cooldown', () => {
+  const { room } = pair();
+  input(room, 'boss', 'special', 1, 1000);
   assert.equal(room.shield, 25);
+  assert.equal(room.fighters.boss.cooldown, 1000 + SPECIAL_MS);
 });
 
 test('simultaneous knockout enters resolution then finishes', () => {

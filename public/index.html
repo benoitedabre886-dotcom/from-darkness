@@ -49,9 +49,10 @@
           <svg class="fighters" id="arena-svg" viewBox="0 0 800 380" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
             <ellipse id="hero-shadow" cx="255" cy="309" rx="65" ry="10" fill="#15131d" opacity=".7"/>
             <ellipse id="boss-shadow" cx="545" cy="309" rx="76" ry="11" fill="#15131d" opacity=".7"/>
-            <g id="hero-position" transform="translate(148 96) scale(1.05)"><g id="hero-fighter"><use id="hero-sprite" href="/fighters.svg#hero"/></g></g>
-            <g id="boss-position" transform="translate(450 80) scale(1.15)"><g id="boss-fighter"><use id="boss-sprite" href="/fighters.svg#boss"/></g></g>
+            <g id="hero-position" transform="translate(148 96) scale(1.05)"><g id="hero-trail"></g><g id="hero-fighter"><use id="hero-sprite" href="/fighters.svg#hero"/></g></g>
+            <g id="boss-position" transform="translate(450 80) scale(1.15)"><g id="boss-trail"></g><g id="boss-fighter"><use id="boss-sprite" href="/fighters.svg#boss"/></g></g>
             <g id="hit-sparks" pointer-events="none"></g>
+            <g id="energy-waves" pointer-events="none"></g>
           </svg>
           <div class="scene-caption"><span class="caption-dot"></span><span id="scene-status">ARENA PREVIEW</span></div>
           <div id="move-reveal" class="move-reveal" hidden></div>
@@ -81,6 +82,10 @@
               <button data-action="block">Block <kbd>B</kbd></button>
               <button data-action="special" id="special-button">Special <kbd>I</kbd></button>
             </div>
+            <div id="charge-display" class="charge-display" hidden>
+              <span id="charge-label">Destructive Death</span><strong id="charge-value">0 / 40</strong>
+              <div class="charge-track" role="progressbar" aria-label="Destructive Death charge" aria-valuemin="0" aria-valuemax="40" aria-valuenow="0"><i id="charge-bar"></i></div>
+            </div>
           </div>
         </section>
       </section>
@@ -105,7 +110,7 @@
       <div class="toolkit">
         <article class="tool-card"><div class="tool-icon attack-icon" id="attack-icon"></div><div><h3>Attacks</h3><p>Punch, kick or land a heavy strike for higher damage.</p></div></article>
         <article class="tool-card"><div class="tool-icon defend-icon" id="defend-icon"></div><div><h3>Defense</h3><p>Block incoming attacks and protect your health.</p></div></article>
-        <article class="tool-card"><div class="tool-icon special-icon" id="special-icon"></div><div><h3>Specials</h3><p>Use unique abilities that recharge after 45 seconds.</p></div></article>
+        <article class="tool-card"><div class="tool-icon special-icon" id="special-icon"></div><div><h3>Specials</h3><p>Charge Destructive Death by dealing 40 damage. Iron Ward recharges in 45 seconds.</p></div></article>
       </div>
     </section>
     <footer class="page-footer"><span>SHADOW CIRCUIT <i> / </i> FROM DARKNESS</span><span class="sync-indicator"><i></i> Live sync</span></footer>
@@ -119,7 +124,7 @@
       <li>Move with A and D, jump with W and crouch with S. On mobile, drag the joystick.</li>
       <li>Press J to punch, K to kick, L for a heavy strike, B to block and I for your special. Mobile has action buttons.</li>
       <li>Block briefly protects you for 0.24 seconds, followed by a short recovery. Get close enough to land attacks. The Hero has 100 HP and the Boss has 150 HP.</li>
-      <li>Spirit Heal restores up to 25 HP. Iron Ward absorbs 25 damage. Specials recharge in 45 seconds.</li>
+      <li>Hero charges Destructive Death by dealing 40 damage with regular attacks. Its arena-wide blue wave deals 25 damage and can only be stopped by blocking. Boss uses Iron Ward, which absorbs 25 damage and recharges in 45 seconds.</li>
       <li>Reduce your opponent to zero HP to win. A simultaneous knockout is a draw.</li>
     </ol>
     <button id="help-done" class="primary">Got it <span>→</span></button>

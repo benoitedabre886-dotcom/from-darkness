@@ -1,5 +1,5 @@
 import { clamp, MotionClock, sampleFighter, createRig, updateRig, updateLocal, reactionFor } from './motion.js';
-import { createFighterRig, renderFighterRig } from './fighter-rig.js';
+import { createFighterRig, renderFighterRig, strikeTip } from './fighter-rig.js';
 
 const $ = id => document.getElementById(id);
 const ns = 'http://www.w3.org/2000/svg';
@@ -174,8 +174,8 @@ function renderPhase() {
       <div class="room-code-display"><strong>${state.code}</strong><button class="copy-button" data-copy>Copy</button></div>
       <div class="status-pill"><i></i> Waiting for player 2</div><button class="text-button" data-leave>Leave room</button>`;
   } else if (playing) {
-    $('special-button').innerHTML = state.role === 'hero' ? 'Spirit Heal <kbd>I</kbd>' : 'Iron Ward <kbd>I</kbd>';
-    $('special-button').setAttribute('aria-label', state.role === 'hero' ? 'Spirit Heal' : 'Iron Ward');
+    $('special-button').innerHTML = state.role === 'hero' ? 'Destructive Death <kbd>I</kbd>' : 'Iron Ward <kbd>I</kbd>';
+    $('special-button').setAttribute('aria-label', state.role === 'hero' ? 'Destructive Death' : 'Iron Ward');
     $('scene-status').textContent = phase === 'resolution' ? 'MATCH RESOLUTION' : 'LIVE BATTLE';
     $('round-badge').textContent = role.toUpperCase() + ' · PLAYER ' + (state.role === 'hero' ? '01' : '02');
     if (phase === 'resolution') resetInput();
@@ -232,6 +232,69 @@ function prepareSparks() {
     $('hit-sparks').append(g); sparkNodes.push(g);
   }
 }
+const svgNode = (tag, attrs = {}) => {
+  const node = document.createElementNS(ns, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  return node;
+};
+const trails = {};
+for (const role of ['hero', 'boss']) {
+  const color = role === 'hero' ? '#35baff' : '#ff344f';
+  trails[role] = [18, 7, 2].map((width, i) => {
+    const path = svgNode('path', { fill: 'none', stroke: i === 2 ? role === 'hero' ? '#e5f8ff' : '#ffe3e6' : color,
+      'stroke-width': width, 'stroke-linecap': 'round', opacity: [0.16, 0.6, 0.95][i] });
+    $(role + '-trail').append(path);
+    return path;
+  });
+}
+function drawTrail(role, fighter, motion) {
+  const active = ['punch', 'kick', 'heavy'].includes(fighter.action);
+  const p = motion.progress, visible = active && p > .15 && p < .92;
+  attr($(role + '-trail'), 'visibility', visible ? 'visible' : 'hidden');
+  if (!visible) return;
+  const points = [];
+  for (let i = 0; i <= 6; i++) {
+    points.push(strikeTip(role, fighter, { ...motion, progress: Math.max(0, p - .22 + .22 * i / 6), reaction: null }));
+  }
+  const d = 'M' + points[0].map(num).join(' ') + points.slice(1).map(pt => ' L' + pt.map(num).join(' ')).join('');
+  const fade = Math.min(1, (p - .15) / .12, (.92 - p) / .25);
+  trails[role].forEach((node, i) => {
+    attr(node, 'd', d);
+    attr(node, 'opacity', [0.16, 0.6, 0.95][i] * fade);
+  });
+}
+const waveGroup = $('energy-waves');
+const waveRing = svgNode('ellipse', { fill: '#138fff', 'fill-opacity': '.08', stroke: '#55caff', 'stroke-width': 3 });
+const waveFronts = [-1, 1].map(() => {
+  const g = svgNode('g');
+  const paths = [24, 10, 3].map((width, i) => {
+    const p = svgNode('path', { fill: 'none', stroke: i === 2 ? '#e7faff' : '#29b6ff',
+      'stroke-width': width, 'stroke-linecap': 'round', opacity: [0.2, .7, 1][i] });
+    g.append(p); return p;
+  });
+  waveGroup.append(g);
+  return { g, paths };
+});
+waveGroup.prepend(waveRing);
+function drawWaves(now) {
+  const wave = state?.waves?.find(w => now >= w.at && now - w.at < 700);
+  attr(waveGroup, 'visibility', wave ? 'visible' : 'hidden');
+  if (!wave) return;
+  const age = now - wave.at, r = Math.max(4, age * 1.2);
+  const height = Math.min(150, 18 + r * .42);
+  const fade = Math.min(1, (700 - age) / 100);
+  attr(waveGroup, 'opacity', fade);
+  attr(waveRing, 'cx', wave.x); attr(waveRing, 'cy', 309);
+  attr(waveRing, 'rx', r); attr(waveRing, 'ry', Math.max(3, r * .075));
+  waveFronts.forEach(({ paths }, i) => {
+    const dir = i ? 1 : -1, edge = wave.x + dir * r;
+    paths.forEach((node, j) => {
+      const x = edge - dir * j * 7;
+      attr(node, 'd', 'M' + num(x - dir * 18) + ' 309 Q' + num(x + dir * 28) + ' ' +
+        num(309 - height * .55) + ' ' + num(x - dir * 30) + ' ' + num(309 - height));
+    });
+  });
+}
 function drawSparks(time) {
   for (let i = sparks.length - 1; i >= 0; i--) {
     if (time - sparks[i].start >= 220) sparks.splice(i, 1);
@@ -252,10 +315,17 @@ function updateControlsHud(now) {
   const fighter = state.fighters[state.role];
   const remaining = Math.max(0, Math.ceil((fighter.cooldown - now) / 1000));
   const special = $('special-button');
-  special.disabled = remaining > 0;
-  special.title = remaining ? 'Recharge ' + remaining + 's' : 'Use special';
+  const hero = state.role === 'hero', charge = fighter.charge || 0;
+  special.disabled = hero ? charge < 40 : remaining > 0;
+  special.title = hero ? 'Charge by dealing regular damage' : remaining ? 'Recharge ' + remaining + 's' : 'Use Iron Ward';
+  $('charge-display').hidden = !hero;
+  if (hero) {
+    text($('charge-value'), charge + ' / 40');
+    $('charge-bar').style.width = charge / 40 * 100 + '%';
+    document.querySelector('.charge-track').setAttribute('aria-valuenow', charge);
+  }
   const keyHint = special.querySelector('kbd');
-  if (keyHint) text(keyHint, remaining ? remaining + 's' : 'I');
+  if (keyHint) text(keyHint, !hero && remaining ? remaining + 's' : 'I');
   const block = document.querySelector('[data-action="block"]');
   const left = clamp(fighter.blockUntil - now, 0, 240);
   block.classList.toggle('blocking', left > 0);
@@ -297,6 +367,7 @@ function draw(time) {
     attr($(role + '-shadow'), 'cx', num(x));
     attr($(role + '-shadow'), 'opacity', num(Math.max(.25, .7 - y / 500)));
     pose(role, f, motion);
+    if (partsReady) drawTrail(role, f, motion);
     const filter = f.action === 'special' ? 'drop-shadow(0 0 13px #d39aff)' : '';
     const body = $(role + '-fighter');
     if (body.style.filter !== filter) body.style.filter = filter;
@@ -305,6 +376,7 @@ function draw(time) {
     lastHudSecond = Math.floor(now / 100); updateControlsHud(now);
   } else if (!state) $('move-reveal').hidden = true;
   drawSparks(time);
+  drawWaves(state?.role === 'hero' ? now : now - clock.delay);
   requestAnimationFrame(draw);
 }
 prepareSparks();

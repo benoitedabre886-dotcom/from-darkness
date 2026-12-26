@@ -8,19 +8,24 @@ export const MOVES = {
 export const BLOCK_MS = 240;
 export const BLOCK_RECOVERY_MS = 380;
 export const SPECIAL_MS = 45000;
+export const HERO_CHARGE = 40;
+export const WAVE_CAST_MS = 180;
+export const WAVE_SPEED = 1200;
+export const WAVE_LIFE = 700;
 export const SPEED = 245;
 const ROLES = ['hero', 'boss'];
 
 function fighter(x) {
   return { x, y: 0, vy: 0, crouch: false, axis: 0, facing: 1, action: null,
-    actionStart: 0, actionEnd: 0, hit: false, blockStart: 0, blockUntil: 0, blockRecoveryUntil: 0, cooldown: 0, ack: 0, frame: 0 };
+    actionStart: 0, actionEnd: 0, hit: false, blockStart: 0, blockUntil: 0, blockRecoveryUntil: 0,
+    cooldown: 0, charge: 0, castUntil: 0, ack: 0, frame: 0 };
 }
 
 export function createRoom(code, now = Date.now()) {
   return {
     code, phase: 'lobby', players: [], hp: { hero: 100, boss: 150 }, shield: 0,
     fighters: { hero: fighter(255), boss: { ...fighter(545), facing: -1 } },
-    winner: null, last: null, hits: [], eventId: 0, created: now, updated: now, lastSeen: now
+    winner: null, last: null, hits: [], waves: [], eventId: 0, created: now, updated: now, lastSeen: now
   };
 }
 
@@ -41,6 +46,7 @@ function event(room, type, role, amount = 0, now = Date.now()) {
 function action(room, role, move, now) {
   const f = room.fighters[role];
   if (move === 'block') {
+    if (now < f.castUntil) return;
     if (now < f.blockRecoveryUntil) return;
     f.action = null;
     f.blockStart = now;
@@ -51,19 +57,21 @@ function action(room, role, move, now) {
   }
   if (now < f.blockUntil || f.action) return;
   if (move === 'special') {
-    if (now < f.cooldown) return;
-    f.cooldown = now + SPECIAL_MS;
     if (role === 'hero') {
-      const amount = Math.min(25, 100 - room.hp.hero);
-      room.hp.hero += amount;
-      event(room, 'heal', role, amount, now);
+      if (f.charge < HERO_CHARGE) return;
+      f.charge = 0;
+      f.castUntil = now + 850;
+      room.waves.push({ id: ++room.eventId, x: f.x, at: now + WAVE_CAST_MS, resolved: false });
+      event(room, 'destructive death', role, 0, now);
     } else {
+      if (now < f.cooldown) return;
+      f.cooldown = now + SPECIAL_MS;
       room.shield = 25;
       event(room, 'shield', role, 25, now);
     }
-    f.action = 'special';
+    f.action = role === 'hero' ? 'destructive' : 'special';
     f.actionStart = now;
-    f.actionEnd = now + 600;
+    f.actionEnd = now + (role === 'hero' ? 850 : 600);
     return;
   }
   if (!Object.hasOwn(MOVES, move)) return;
@@ -107,7 +115,7 @@ export function advanceRoom(room, dtMs, now = Date.now()) {
     if (now - (f.inputAt || 0) > 300) { f.axis = 0; f.crouch = false; }
     if (f.action && now >= f.actionEnd) f.action = null;
     const speed = f.crouch && f.y === 0 ? SPEED * .45 : SPEED;
-    f.x = Math.max(85, Math.min(715, f.x + f.axis * speed * dt));
+    if (now >= f.castUntil) f.x = Math.max(85, Math.min(715, f.x + f.axis * speed * dt));
     if (f.y > 0 || f.vy > 0) {
       f.vy -= 1050 * dt;
       f.y = Math.max(0, f.y + f.vy * dt);
@@ -150,9 +158,34 @@ export function advanceRoom(room, dtMs, now = Date.now()) {
       room.shield -= absorbed;
       amount -= absorbed;
     }
-    room.hp[hit.target] = Math.max(0, room.hp[hit.target] - amount);
+    const dealt = Math.min(room.hp[hit.target], amount);
+    room.hp[hit.target] -= dealt;
+    if (hit.role === 'hero' && hit.move !== 'special') {
+      hero.charge = Math.min(HERO_CHARGE, hero.charge + dealt);
+    }
     event(room, 'hit', hit.target, amount, now);
   }
+  // The expanding wave reaches the Boss at its position on the contact tick.
+  for (const wave of room.waves) {
+    const age = now - wave.at;
+    if (wave.resolved || age < 0 || age > WAVE_LIFE) continue;
+    const distance = Math.abs(boss.x - wave.x);
+    if (distance > age * WAVE_SPEED / 1000) continue;
+    wave.resolved = true;
+    if (now < boss.blockUntil) {
+      event(room, 'blocked', 'boss', 0, now);
+      continue;
+    }
+    const amount = Math.min(25, room.hp.boss);
+    room.hp.boss -= amount;
+    const direction = Math.sign(boss.x - wave.x) || hero.facing;
+    room.hits.push({ id: ++room.eventId, at: now, target: 'boss', zone: 'body', direction,
+      x: boss.x + boss.facing * 28, y: 309 - boss.y - 125 * 1.15 });
+    boss.x = Math.max(85, Math.min(715, boss.x + direction * 30));
+    event(room, 'hit', 'boss', amount, now);
+  }
+  room.waves = room.waves.filter(wave => now - wave.at < WAVE_LIFE);
+  room.hits = room.hits.slice(-8);
   if (room.hp.hero === 0 || room.hp.boss === 0) {
     room.winner = room.hp.hero === 0 && room.hp.boss === 0 ? 'draw' : room.hp.hero === 0 ? 'boss' : 'hero';
     room.phase = 'resolution';
@@ -167,6 +200,7 @@ export function publicState(room, token, now = Date.now()) {
     code: room.code, role: player.role, phase: room.phase, players: room.players.length,
     hp: { ...room.hp }, shield: room.shield, serverTime: now,
     fighters: structuredClone(room.fighters), last: room.last, winner: room.winner,
-    hits: room.hits.filter(hit => now - hit.at < 600)
+    hits: room.hits.filter(hit => now - hit.at < 600),
+    waves: room.waves.map(({ id, x, at }) => ({ id, x, at }))
   };
 }

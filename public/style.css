@@ -232,6 +232,10 @@ dialog li { margin-bottom: 9px; }
   background: linear-gradient(to right, #8a6037 var(--block-progress), #382d25 var(--block-progress));
 }
 .action-grid [data-action="special"] { border-color: #725783; background: #302638; }
+.charge-display { margin-top: 10px; color: #9edcff; font-size: 11px; font-weight: 700; }
+.charge-display strong { float: right; }
+.charge-track { height: 5px; margin-top: 6px; background: #243344; border-radius: 5px; overflow: hidden; }
+.charge-track i { display: block; height: 100%; width: 0; background: #51caff; transition: width .15s ease; }
 @media (max-width: 800px), (pointer: coarse) {
   .in-game .header-inner { height: 48px; }
   .in-game .page { padding: 8px 10px; }

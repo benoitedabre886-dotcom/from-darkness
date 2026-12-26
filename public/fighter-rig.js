@@ -41,6 +41,13 @@ const tracks = {
     [.3, pose({ root: [-4, 5], lean: -8, head: 8, frontHand: [147, 92], backHand: [120, 88] })],
     [.55, pose({ root: [0, 0], lean: -5, head: -8, frontHand: [148, 35], backHand: [119, 39] })],
     [1, neutral]
+  ],
+  destructive: [
+    [0, neutral],
+    [.13, pose({ root: [-4, 16], lean: -6, head: 5, frontFoot: [140, 193, 0], backFoot: [57, 193, 0], frontHand: [133, 87], backHand: [116, 88] })],
+    [.22, pose({ root: [4, 22], lean: 8, head: -6, frontFoot: [140, 193, 0], backFoot: [57, 193, 0], frontHand: [200, 94], backHand: [120, 102] })],
+    [.62, pose({ root: [4, 22], lean: 8, head: -6, frontFoot: [140, 193, 0], backFoot: [57, 193, 0], frontHand: [200, 94], backHand: [120, 102] })],
+    [1, neutral]
   ]
 };
 
@@ -150,6 +157,20 @@ export function hitRecoil(age) {
   return (1 - ease(t)) * Math.cos(t * Math.PI * 1.35);
 }
 
+// Sample the same joint solution used by the fighter for the energy trail.
+export function strikeTip(role, fighter, motion) {
+  const p = calculatePose(fighter, motion), kick = fighter.action === 'kick';
+  const boss = role === 'boss';
+  const anchor = kick ? [101, 118] : boss ? [134, 66] : [111, 64];
+  const start = kick ? [anchor[0] + p.root[0], anchor[1] + p.root[1]]
+    : rotatePoint(anchor, p.lean, [95, 120], p.root);
+  const target = kick ? p.frontFoot : [p.frontHand[0] + (boss ? 20 : 0), p.frontHand[1]];
+  const length = kick ? 43 : boss ? 34 : 32, lower = kick ? 43 : boss ? 32 : 30;
+  const { joint, end } = solveLimb(start, target, [start[0] + (kick ? 35 : -10), start[1] + (kick ? 5 : 32)], length, lower);
+  const a = (kick ? target[2] : angle(joint, end)) * Math.PI / 180;
+  return [end[0] + Math.cos(a) * (kick ? 19 : 10), end[1] + Math.sin(a) * (kick ? 19 : 10)];
+}
+
 const element = (name, attrs = {}) => {
   const el = document.createElementNS(NS, name);
   for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
@@ -160,6 +181,8 @@ const mirror = 'translate(200 0) scale(-1 1)';
 const fmt = n => Math.round(n * 100) / 100;
 const translate = p => 'translate(' + fmt(p[0]) + ' ' + fmt(p[1]) + ')';
 const angle = (a, b) => Math.atan2(b[1]-a[1], b[0]-a[0]) * 180 / Math.PI;
+const fistPath = 'M-5 -7 Q3 -10 10 -6 L14 -1 12 6 4 9 -6 6Z';
+const palmPath = 'M-6 -7 L1 -8 7 -13 Q10 -14 10 -10 L7 -6 19 -7 Q23 -6 20 -3 L10 0 21 -1 Q24 0 20 3 L10 5 17 5 Q19 7 15 9 L1 9 -6 5Z';
 function setTransform(node, value) {
   if (node._lastTransform !== value) { node.setAttribute('transform', value); node._lastTransform = value; }
 }
@@ -190,7 +213,7 @@ function limb(role, type) {
   const tip = element('g');
   tip.append(element('path', {
     d: leg ? 'M-7 -6 Q0 -9 7 -5 L15 -1 23 2 24 7 5 8 -8 5Z' :
-      'M-5 -7 Q3 -10 10 -6 L14 -1 12 6 4 9 -6 6Z',
+      fistPath,
     fill: boss ? '#332532' : '#2e2437', stroke: boss ? '#b86150' : '#c57258',
     'stroke-width': 1.7, 'stroke-linejoin': 'round'
   }));
@@ -243,5 +266,12 @@ export function renderFighterRig(rig, fighter, motion) {
     placeBone(l.b, joint, end, l.lower);
     const tipAngle = l.leg ? target[2] : angle(joint, end);
     setTransform(l.tip, translate(end) + ' rotate(' + fmt(tipAngle) + ')');
+    if (name === 'frontArm') {
+      const open = fighter.action === 'destructive';
+      if (l.tip._open !== open) {
+        l.tip.firstElementChild.setAttribute('d', open ? palmPath : fistPath);
+        l.tip._open = open;
+      }
+    }
   }
 }
