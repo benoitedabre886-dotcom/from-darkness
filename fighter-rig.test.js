@@ -48,6 +48,13 @@ test('ready stance keeps a wide base and both hands forward of the torso', () =>
   assert.ok(Math.abs(bones.frontFoot.b[1] - bones.backFoot.b[1]) < 5);
 });
 
+test('Hero ready stance uses a lower palm and a wider base', () => {
+  const hero = skeletonFor({}, { role: 'hero' }), boss = skeletonFor({}, { role: 'boss' });
+  assert.ok(hero.frontHand.b[1] > hero.backHand.b[1] + 10);
+  assert.ok(hero.frontHand.b[0] > hero.backHand.b[0]);
+  assert.ok(hero.frontFoot.b[0] - hero.backFoot.b[0] > boss.frontFoot.b[0] - boss.backFoot.b[0]);
+});
+
 test('hitboxes follow the striking joint and only exist during strike frames', () => {
   for (const action of ['punch', 'kick']) {
     const fighter = { action }, bones = skeletonFor(fighter, { progress: .5 });
@@ -88,9 +95,9 @@ test('silhouette rendering creates and transforms every joint for both fighters'
     for (const role of ['hero', 'boss']) {
       const rig = createFighterRig(role);
       const bones = renderFighterRig(rig, { action: 'kick' }, { progress: .5 });
-      assert.equal(rig.root.children.length, Object.keys(bones).length);
+      assert.equal(rig.root.children.length, Object.keys(bones).length + (role === 'hero' ? 1 : 0));
       for (const name of Object.keys(bones)) assert.ok(rig.shapes[name].attrs.transform);
-      assert.equal(rig.shapes.head.children.length, role === 'boss' ? 2 : 1);
+      assert.equal(rig.shapes.head.children.length, role === 'boss' ? 2 : 4);
     }
   } finally { globalThis.document = original; }
 });

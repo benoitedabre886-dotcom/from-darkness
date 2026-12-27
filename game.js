@@ -18,10 +18,10 @@ export const WAVE_LIFE = 700;
 export const SPEED = 245;
 const ROLES = ['hero', 'boss'];
 
-function combatSkeleton(fighter, now) {
+function combatSkeleton(fighter, now, role) {
   const duration = MOVES[fighter.action]?.duration || (fighter.actionEnd - fighter.actionStart);
   const progress = fighter.action && duration > 0 ? (now - fighter.actionStart) / duration : 0;
-  return { progress, bones: skeletonFor(fighter, { progress }) };
+  return { progress, bones: skeletonFor(fighter, { progress, role }) };
 }
 
 function fighter(x) {
@@ -149,7 +149,7 @@ export function advanceRoom(room, dtMs, now = Date.now()) {
     if (!move || f.hit || (other.x - f.x) * f.facing < 0) continue;
     const progress = (now - f.actionStart) / move.duration;
     if (progress < STRIKE_START || f.strikeProgress >= STRIKE_END) continue;
-    const targetBones = combatSkeleton(other, now).bones;
+    const targetBones = combatSkeleton(other, now, target).bones;
     const bodies = bodyHitboxes(targetBones, other, target);
     // Sweep small angular steps across the strike window so fast hands and
     // feet cannot pass through a target between server ticks.
@@ -158,7 +158,7 @@ export function advanceRoom(room, dtMs, now = Date.now()) {
     const steps = Math.max(1, Math.ceil((to - from) / .025));
     for (let i = 0; i <= steps && !contact; i++) {
       const t = from + (to - from) * i / steps;
-      const box = activeHitbox(f.action, t, skeletonFor(f, { progress: t }));
+      const box = activeHitbox(f.action, t, skeletonFor(f, { progress: t, role }));
       if (box) contact = intersectHitboxes(worldHitbox(box, f, role), bodies);
     }
     f.strikeProgress = to;

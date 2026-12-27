@@ -20,6 +20,10 @@ export const IDLE = Object.freeze({
   backThigh: 52, backKnee: -64, backFoot: -78
 });
 const pose = changes => ({ ...IDLE, ...changes });
+// The Hero's open-palm ready stance sits lower than the Boss's guard.
+const HERO_READY = pose({ torso: 3, head: -3, frontArm: 145, frontElbow: -100,
+  backArm: 110, backElbow: -125, frontThigh: -65, frontKnee: 78,
+  frontFoot: -103, backThigh: 62, backKnee: -74, backFoot: -78 });
 const CROUCH = pose({ torso: 15, head: -10, frontThigh: -48, frontKnee: 100,
   frontFoot: -142, backThigh: -30, backKnee: 110, backFoot: -170 });
 const GUARD = pose({ torso: -5, head: 8, frontArm: 130, frontElbow: -135,
@@ -109,7 +113,7 @@ const point = (p, angle, length) => {
 
 export function poseAngles(fighter = {}, motion = {}) {
   const crouch = clamp(motion.crouch ?? Number(Boolean(fighter.crouch && !fighter.y)), 0, 1);
-  let base = mix(IDLE, CROUCH, crouch);
+  let base = mix(motion.role === 'hero' ? HERO_READY : IDLE, CROUCH, crouch);
   const walk = clamp(motion.walkWeight || 0, 0, 1), phase = motion.gait || 0;
   if (walk) {
     const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
