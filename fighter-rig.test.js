@@ -23,7 +23,7 @@ test('forward kinematics preserves every bone length', () => {
 test('angle interpolation takes the short path and reaches authored poses', () => {
   assert.equal(lerpAngle(170, -170, .5), 180);
   const track = [[0, IDLE], [1, { ...IDLE, torso: 26, shift: 10 }]];
-  assert.equal(sampleAngles(track, .5).torso, 16);
+  assert.equal(sampleAngles(track, .5).torso, (IDLE.torso + 26) / 2);
   assert.equal(sampleAngles(track, .5).shift, 5);
   assert.deepEqual(sampleAngles(track, 1), track[1][1]);
 });
@@ -38,6 +38,14 @@ test('idle, walking, crouching, high kicks and punches have distinct poses', () 
   assert.ok(kick.frontFoot.b[1] < low.frontFoot.b[1] - 40);
   assert.ok(punch.frontHand.b[0] > skeletonFor({}).frontHand.b[0] + 20);
   assert.ok(Math.abs(Math.max(kick.backFoot.b[1], kick.frontFoot.b[1]) - 198) < 1e-8);
+});
+
+test('ready stance keeps a wide base and both hands forward of the torso', () => {
+  const bones = skeletonFor({});
+  assert.ok(bones.frontFoot.b[0] - bones.backFoot.b[0] > 45);
+  assert.ok(bones.frontHand.b[0] > bones.backHand.b[0] + 15);
+  assert.ok(bones.backHand.b[0] > bones.torso.b[0] + 12);
+  assert.ok(Math.abs(bones.frontFoot.b[1] - bones.backFoot.b[1]) < 5);
 });
 
 test('hitboxes follow the striking joint and only exist during strike frames', () => {
@@ -82,6 +90,7 @@ test('silhouette rendering creates and transforms every joint for both fighters'
       const bones = renderFighterRig(rig, { action: 'kick' }, { progress: .5 });
       assert.equal(rig.root.children.length, Object.keys(bones).length);
       for (const name of Object.keys(bones)) assert.ok(rig.shapes[name].attrs.transform);
+      assert.equal(rig.shapes.head.children.length, role === 'boss' ? 2 : 1);
     }
   } finally { globalThis.document = original; }
 });

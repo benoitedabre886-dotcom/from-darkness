@@ -30,24 +30,38 @@ export function createFighterRig(role) {
   const shapes = {};
   for (const side of ['front', 'back']) {
     for (const [part, length, a, b] of [
-      ['Thigh', LENGTHS.thigh, role === 'boss' ? 15 : 11, 8],
-      ['Shin', LENGTHS.shin, 8, 6],
+      ['Thigh', LENGTHS.thigh, role === 'boss' ? 17 : 11, role === 'boss' ? 11 : 8],
+      ['Shin', LENGTHS.shin, role === 'boss' ? 11 : 8, 6],
       ['Foot', LENGTHS.foot, 6, 4],
-      ['UpperArm', LENGTHS.upperArm, role === 'boss' ? 14 : 9, 7],
-      ['Forearm', LENGTHS.forearm, 8, 6],
+      ['UpperArm', LENGTHS.upperArm, role === 'boss' ? 18 : 9, 7],
+      ['Forearm', LENGTHS.forearm, role === 'boss' ? 11 : 8, 6],
       ['Hand', LENGTHS.hand, 7, 6]
     ]) {
-      const d = part === 'Foot'
+      const d = role === 'boss' && part === 'Hand'
+        ? 'M-6 -7 Q1 -11 8 -7 L16 -4 20 0 12 0 19 5 11 4 15 9 4 8 -6 5Z'
+        : part === 'Foot'
         ? 'M-6 -5 Q0 -9 7 -5 L15 -2 Q22 0 23 4 Q20 7 10 7 L-6 7 Q-10 2 -6 -5Z'
         : segment(length, a, b);
       shapes[side + part] = element('path', { d });
     }
   }
-  shapes.torso = element('path', { d: 'M-6 -15 Q11 -15 24 -13 Q40 -22 51 -23 Q60 -11 55 0 Q60 11 51 23 Q38 22 24 13 Q9 15 -6 15 Q-13 0 -6 -15Z' });
+  if (role === 'boss') {
+    const torso = element('g');
+    // Raised back plates and a broad, sloping shoulder silhouette.
+    torso.append(element('path', {
+      d: 'M-7 -16 Q5 -19 12 -20 L17 -31 20 -20 28 -22 34 -39 38 -24 45 -25 51 -42 55 -24 Q64 -12 57 2 Q60 17 50 27 Q36 26 22 16 Q7 20 -7 16 Q-15 0 -7 -16Z'
+    }));
+    shapes.torso = torso;
+  } else {
+    shapes.torso = element('path', { d: 'M-6 -15 Q11 -15 24 -13 Q40 -22 51 -23 Q60 -11 55 0 Q60 11 51 23 Q38 22 24 13 Q9 15 -6 15 Q-13 0 -6 -15Z' });
+  }
   const head = element('g');
-  head.append(element('path', {
-    d: 'M-13 -5 Q-11 -11 0 -11 Q12 -10 15 -2 Q16 4 9 8 L4 9 1 14 -3 9 -8 9 Q-13 5 -13 -5Z'
-  }));
+  head.append(element('path', { d: role === 'boss'
+    ? 'M-17 -8 L-12 -15 Q-3 -17 6 -12 L24 -22 17 -9 29 -13 15 1 Q17 9 9 13 L5 18 0 14 -5 17 -10 10 -16 7Z'
+    : 'M-13 -5 Q-11 -11 0 -11 Q12 -10 15 -2 Q16 4 9 8 L4 9 1 14 -3 9 -8 9 Q-13 5 -13 -5Z' }));
+  if (role === 'boss') {
+    head.append(element('path', { d: 'M8 8 L2 11 6 6Z', fill: '#ff4356', stroke: 'none' }));
+  }
   shapes.head = head;
   for (const name of ['backThigh', 'backShin', 'backFoot', 'backUpperArm', 'backForearm', 'backHand',
     'frontThigh', 'frontShin', 'frontFoot', 'torso', 'frontUpperArm', 'frontForearm', 'frontHand', 'head']) {

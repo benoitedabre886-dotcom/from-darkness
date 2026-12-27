@@ -14,16 +14,16 @@ const mix = (a, b, t) => Object.fromEntries(Object.keys(a).map(k => [k,
   k === 'shift' ? a[k] + (b[k] - a[k]) * t : lerpAngle(a[k], b[k], t)]));
 
 export const IDLE = Object.freeze({
-  shift: 0, torso: 6, head: -5,
-  frontArm: 125, frontElbow: -100, backArm: 150, backElbow: -110,
-  frontThigh: -35, frontKnee: 45, frontFoot: -100,
-  backThigh: 32, backKnee: -42, backFoot: -80
+  shift: 0, torso: 9, head: -9,
+  frontArm: 130, frontElbow: -110, backArm: 130, backElbow: -125,
+  frontThigh: -48, frontKnee: 60, frontFoot: -102,
+  backThigh: 45, backKnee: -57, backFoot: -78
 });
 const pose = changes => ({ ...IDLE, ...changes });
 const CROUCH = pose({ torso: 15, head: -10, frontThigh: -48, frontKnee: 100,
   frontFoot: -142, backThigh: -30, backKnee: 110, backFoot: -170 });
-const GUARD = pose({ torso: -5, head: 8, frontArm: 105, frontElbow: -120,
-  backArm: 135, backElbow: -125 });
+const GUARD = pose({ torso: -5, head: 8, frontArm: 130, frontElbow: -135,
+  backArm: 135, backElbow: -130 });
 const STEP = pose({ torso: 9, frontThigh: -50, frontKnee: 28, frontFoot: -80,
   backThigh: 42, backKnee: -35, backFoot: -95 });
 const PASS = pose({ torso: 8, frontThigh: -20, frontKnee: 65, frontFoot: -125,
