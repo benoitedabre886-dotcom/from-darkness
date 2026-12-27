@@ -63,8 +63,9 @@ export function makeServer() {
       }
       if (req.method === 'POST' && url.pathname === '/api/create') {
         if (rooms.size >= 1000) return json(res, 503, { error: 'Room capacity reached. Try again later.' });
+        const input = await body(req);
         const room = createRoom(makeCode());
-        const player = joinRoom(room);
+        const player = joinRoom(room, Date.now(), input.role);
         rooms.set(room.code, room);
         return json(res, 200, { token: player.token, state: publicState(room, player.token) });
       }

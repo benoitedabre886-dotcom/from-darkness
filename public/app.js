@@ -102,9 +102,10 @@ function applyState(next, sentAt = Date.now()) {
 async function enterRoom(route, code) {
   if (busy) return;
   busy = true; showError('');
-  $('controls').querySelectorAll('button,input').forEach(el => el.disabled = true);
+  const role = route === 'create' ? $('create-role').value : undefined;
+  $('controls').querySelectorAll('button,input,select').forEach(el => el.disabled = true);
   try {
-    const result = await api(route, code ? { code } : {});
+    const result = await api(route, code ? { code } : { role });
     generation++; snapshots = []; events = []; sequence = 0; frameSequence = 0; phaseKey = '';
     clock.reset(); localTrack = null; lastHitId = 0; sparks.length = 0;
     saveSession({ code: result.state.code, token: result.token });
@@ -112,7 +113,7 @@ async function enterRoom(route, code) {
   } catch (error) { showError(error.message || 'Could not connect.'); }
   finally {
     busy = false;
-    $('controls').querySelectorAll('button,input').forEach(el => el.disabled = false);
+    $('controls').querySelectorAll('button,input,select').forEach(el => el.disabled = false);
   }
 }
 function queue(move) {
@@ -170,12 +171,12 @@ function renderPhase() {
   const role = roleNames[state.role];
   const kicker = `<div class="panel-kicker"><span class="kicker-mark"></span> ${role.toUpperCase()} · ${phase === 'lobby' ? 'LOBBY' : 'LIVE DUEL'}</div>`;
   if (phase === 'lobby') {
-    controls.innerHTML = `${kicker}<h2>Waiting for Boss</h2><p class="panel-copy">Share the room code to start the live duel.</p>
+    controls.innerHTML = `${kicker}<h2>Waiting for ${role === 'Hero' ? 'Boss' : 'Hero'}</h2><p class="panel-copy">Share the room code to start the live duel.</p>
       <div class="room-code-display"><strong>${state.code}</strong><button class="copy-button" data-copy>Copy</button></div>
       <div class="status-pill"><i></i> Waiting for player 2</div><button class="text-button" data-leave>Leave room</button>`;
   } else if (playing) {
-    $('special-button').innerHTML = state.role === 'hero' ? 'Destructive Death <kbd>I</kbd>' : 'Ground Slam <kbd>I</kbd>';
-    $('special-button').setAttribute('aria-label', state.role === 'hero' ? 'Destructive Death' : 'Ground Slam');
+    $('special-button').innerHTML = state.role === 'hero' ? 'Destructive Death <kbd>I</kbd>' : 'Monstrous Ground Slam <kbd>I</kbd>';
+    $('special-button').setAttribute('aria-label', state.role === 'hero' ? 'Destructive Death' : 'Monstrous Ground Slam');
     $('scene-status').textContent = phase === 'resolution' ? 'MATCH RESOLUTION' : 'LIVE BATTLE';
     $('round-badge').textContent = role.toUpperCase() + ' · PLAYER ' + (state.role === 'hero' ? '01' : '02');
     if (phase === 'resolution') resetInput();

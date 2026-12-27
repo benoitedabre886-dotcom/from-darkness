@@ -222,6 +222,15 @@ test('two clients join and receive live input state', async () => {
     const b = await post('join', { code: a.state.code });
     assert.equal(b.state.role, 'boss');
     assert.equal(b.state.phase, 'battle');
+    const bossCreator = await post('create', { role: 'boss' });
+    assert.equal(bossCreator.state.role, 'boss');
+    const heroJoiner = await post('join', { code: bossCreator.state.code });
+    assert.equal(heroJoiner.state.role, 'hero');
+    assert.equal(heroJoiner.state.phase, 'battle');
+    const bossFrame = await post('frame', { code: bossCreator.state.code, token: bossCreator.token,
+      input: { events: [{ id: 1, move: 'block' }] } });
+    assert.equal(bossFrame.state.fighters.boss.ack, 1);
+    assert.ok(bossFrame.state.fighters.boss.blockUntil > bossFrame.state.serverTime);
     const frame = await post('frame', { code: a.state.code, token: a.token,
       input: { axis: 1, events: [{ id: 1, move: 'block' }] } });
     assert.equal(frame.state.fighters.hero.ack, 1);

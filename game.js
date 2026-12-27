@@ -45,9 +45,11 @@ export function createRoom(code, now = Date.now()) {
   };
 }
 
-export function joinRoom(room, now = Date.now()) {
+export function joinRoom(room, now = Date.now(), preferredRole = 'hero') {
   if (room.phase !== 'lobby' || room.players.length >= 2) throw new Error('Room is full or already started.');
-  const player = { role: room.players.length ? 'boss' : 'hero', token: randomBytes(24).toString('hex') };
+  const role = room.players.length ? (room.players[0].role === 'hero' ? 'boss' : 'hero')
+    : preferredRole === 'boss' ? 'boss' : 'hero';
+  const player = { role, token: randomBytes(24).toString('hex') };
   room.players.push(player);
   if (room.players.length === 2) room.phase = 'battle';
   room.updated = now;
