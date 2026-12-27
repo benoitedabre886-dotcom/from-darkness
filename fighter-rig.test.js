@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculatePose, solveLimb, sampleTrack, walkFoot, hitRecoil, createFighterRig } from './public/fighter-rig.js';
+import { calculatePose, solveLimb, sampleTrack, walkFoot, hitRecoil, stomachRecoil, createFighterRig } from './public/fighter-rig.js';
 
 test('two bone joints retain their lengths for vertical and unreachable targets', () => {
   for (const target of [[0, 60], [100, 0], [0, 0], [-30, 25]]) {
@@ -21,6 +21,21 @@ test('combat poses shift the body and extend the striking limb', () => {
   assert.ok(kick.frontFoot[1] < idle.frontFoot[1]);
   assert.ok(guard.frontHand[1] < idle.frontHand[1]);
   assert.ok(crouch.root[1] > idle.root[1]);
+});
+
+test('crouch and jump remain visible during strikes and blocks', () => {
+  for (const [fighter, motion] of [
+    [{ action: 'punch' }, { progress: .45 }],
+    [{ action: 'kick' }, { progress: .45 }],
+    [{}, { guard: 1 }]
+  ]) {
+    const standing = calculatePose(fighter, motion);
+    const low = calculatePose(fighter, { ...motion, crouch: 1 });
+    assert.equal(low.root[1], standing.root[1] + 22);
+    assert.deepEqual(low.backFoot, standing.backFoot);
+    const air = calculatePose({ ...fighter, y: 60 }, motion);
+    assert.ok(air.backFoot[1] < standing.backFoot[1]);
+  }
 });
 
 test('cubic tracks pass through authored poses', () => {
@@ -46,6 +61,16 @@ test('face impacts snap the head back and settle into the stance', () => {
   assert.ok(hit.head < bodyHit.head && bodyHit.head < idle.head);
   assert.equal(hitRecoil(380), 0);
   assert.deepEqual(calculatePose({}, { reaction: { age: 400, zone: 'face', direction: -1 } }), idle);
+});
+
+test('stomach impacts fold the torso and draw the hands down before recovery', () => {
+  const idle = calculatePose({}, {});
+  const hit = calculatePose({}, { reaction: { age: 80, zone: 'stomach', direction: -1 } });
+  assert.ok(hit.lean > idle.lean + 20);
+  assert.ok(hit.frontHand[1] > idle.frontHand[1]);
+  assert.ok(hit.backHand[1] > idle.backHand[1]);
+  assert.equal(stomachRecoil(480), 0);
+  assert.deepEqual(calculatePose({}, { reaction: { age: 480, zone: 'stomach' } }), idle);
 });
 
 test('both fighters keep the rear forearm and fist in front of the torso', () => {

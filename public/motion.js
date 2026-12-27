@@ -48,7 +48,7 @@ export function sampleFighter(snapshots, role, time) {
 export function reactionFor(hits, role, time, facing) {
   for (let i = hits.length - 1; i >= 0; i--) {
     const hit = hits[i], age = time - hit.at;
-    if (hit.target === role && age >= 0 && age < 380) {
+    if (hit.target === role && age >= 0 && age < (hit.zone === 'stomach' ? 480 : 380)) {
       return { age, zone: hit.zone || 'body', direction: (hit.direction || -facing) * facing };
     }
   }
@@ -108,7 +108,7 @@ export function updateRig(rig, fighter, now, dt, reduced = false, position = nul
 // Predict the local player's position between replies, then ease small corrections.
 export function updateLocal(track, fighter, input, serverNow, snapshotTime, dt) {
   const lag = clamp(serverNow - snapshotTime, 0, 125) / 1000;
-  const speed = 245 * (fighter.crouch && fighter.y === 0 ? .45 : 1);
+  const speed = serverNow < fighter.castUntil ? 0 : 245 * (fighter.crouch && fighter.y === 0 ? .45 : 1);
   const targetX = clamp(fighter.x + input.axis * speed * lag, 85, 715);
   const targetY = Math.max(0, fighter.y + fighter.vy * lag - 525 * lag * lag);
   if (!track || Math.abs(track.x - targetX) > 45) return { x: targetX, y: targetY };

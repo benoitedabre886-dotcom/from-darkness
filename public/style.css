@@ -151,13 +151,9 @@ dialog li { margin-bottom: 9px; }
 .hero-attack .impact, .boss-attack .impact { animation: flash 1.6s ease-in-out; }
 @keyframes hero-kick-motion { 0%, 100% { transform: none; } 40%, 55% { transform: translateX(35px) rotate(4deg); } }
 @keyframes boss-kick-motion { 0%, 100% { transform: none; } 40%, 55% { transform: translateX(-35px) rotate(-4deg); } }
-@keyframes hero-heavy-motion { 0%, 100% { transform: none; } 20% { transform: translateX(-12px) rotate(-8deg); } 45%, 58% { transform: translateX(95px) rotate(10deg); } }
-@keyframes boss-heavy-motion { 0%, 100% { transform: none; } 20% { transform: translateX(12px) rotate(8deg); } 45%, 58% { transform: translateX(-90px) rotate(-10deg); } }
 @keyframes ability-glow { 0%, 100% { filter: none; } 35%, 65% { filter: drop-shadow(0 0 10px #f7c579) drop-shadow(0 0 18px #e76e48); } }
 .hero-kick #hero-fighter { animation-name: hero-kick-motion; }
 .boss-kick #boss-fighter { animation-name: boss-kick-motion; }
-.hero-heavy #hero-fighter { animation-name: hero-heavy-motion; }
-.boss-heavy #boss-fighter { animation-name: boss-heavy-motion; }
 .hero-heal #hero-fighter, .boss-shield #boss-fighter { animation: ability-glow 1.6s ease-in-out; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -219,7 +215,7 @@ dialog li { margin-bottom: 9px; }
 .keyboard-hint b, kbd { color: #e5c7af; font-family: inherit; font-size: 11px; }
 .keyboard-hint b { display: inline-block; padding: 3px 6px; border: 1px solid #55434a; border-radius: 4px; margin: 0 3px; }
 .joystick, .touch-hint { display: none; }
-.action-grid { display: grid; grid-template-columns: repeat(5, minmax(65px, 1fr)); gap: 7px; }
+.action-grid { display: grid; grid-template-columns: repeat(4, minmax(65px, 1fr)); gap: 7px; }
 .action-grid button {
   min-height: 44px; padding: 8px 11px; border-radius: 7px;
   border: 1px solid #60453f; background: #35262c; color: #f4e2cf; font-size: 13px; font-weight: 700;
@@ -236,6 +232,8 @@ dialog li { margin-bottom: 9px; }
 .charge-display strong { float: right; }
 .charge-track { height: 5px; margin-top: 6px; background: #243344; border-radius: 5px; overflow: hidden; }
 .charge-track i { display: block; height: 100%; width: 0; background: #51caff; transition: width .15s ease; }
+.boss-charge { color: #ff9da6; }
+.boss-charge .charge-track i { background: #ff425a; }
 @media (max-width: 800px), (pointer: coarse) {
   .in-game .header-inner { height: 48px; }
   .in-game .page { padding: 8px 10px; }

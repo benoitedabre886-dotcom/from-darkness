@@ -2,28 +2,44 @@ import { randomInt, randomBytes } from 'node:crypto';
 
 export const MOVES = {
   punch: { min: 5, max: 15, duration: 400, range: 105 },
-  kick: { min: 10, max: 25, duration: 520, range: 140 },
-  heavy: { min: 20, max: 35, duration: 720, range: 120 }
+  kick: { min: 10, max: 25, duration: 520, range: 140 }
 };
 export const BLOCK_MS = 240;
 export const BLOCK_RECOVERY_MS = 380;
-export const SPECIAL_MS = 45000;
-export const HERO_CHARGE = 40;
+export const SPECIAL_CHARGE = 40;
+export const HERO_CHARGE = SPECIAL_CHARGE;
 export const WAVE_CAST_MS = 180;
+export const SLAM_CAST_MS = 300;
+export const WAVE_DODGE_HEIGHT = 35;
 export const WAVE_SPEED = 1200;
 export const WAVE_LIFE = 700;
 export const SPEED = 245;
 const ROLES = ['hero', 'boss'];
 
+// Heights are measured upward from each fighter's feet. Air attacks angle
+// downward so a jumping player can reach a grounded opponent.
+export function attackOverlaps(attacker, target, move, targetRole) {
+  const low = attacker.crouch && attacker.y < 1;
+  const air = attacker.y >= 1;
+  const height = air ? { punch: 65, kick: 42 }[move]
+    : low ? { punch: 80, kick: 38 }[move]
+      : { punch: 135, kick: 95 }[move];
+  if (height === undefined) return false;
+  const strikeY = attacker.y + height;
+  const targetTop = target.y + (target.crouch && target.y < 1 ? 125 : 175) * (targetRole === 'boss' ? 1.1 : 1);
+  const reach = { punch: 22, kick: 25 }[move];
+  return strikeY + reach >= target.y + 15 && strikeY - reach <= targetTop;
+}
+
 function fighter(x) {
   return { x, y: 0, vy: 0, crouch: false, axis: 0, facing: 1, action: null,
     actionStart: 0, actionEnd: 0, hit: false, blockStart: 0, blockUntil: 0, blockRecoveryUntil: 0,
-    cooldown: 0, charge: 0, castUntil: 0, ack: 0, frame: 0 };
+    charge: 0, castUntil: 0, ack: 0, frame: 0 };
 }
 
 export function createRoom(code, now = Date.now()) {
   return {
-    code, phase: 'lobby', players: [], hp: { hero: 100, boss: 150 }, shield: 0,
+    code, phase: 'lobby', players: [], hp: { hero: 100, boss: 150 },
     fighters: { hero: fighter(255), boss: { ...fighter(545), facing: -1 } },
     winner: null, last: null, hits: [], waves: [], eventId: 0, created: now, updated: now, lastSeen: now
   };
@@ -57,21 +73,18 @@ function action(room, role, move, now) {
   }
   if (now < f.blockUntil || f.action) return;
   if (move === 'special') {
-    if (role === 'hero') {
-      if (f.charge < HERO_CHARGE) return;
-      f.charge = 0;
-      f.castUntil = now + 850;
-      room.waves.push({ id: ++room.eventId, x: f.x, at: now + WAVE_CAST_MS, resolved: false });
-      event(room, 'destructive death', role, 0, now);
-    } else {
-      if (now < f.cooldown) return;
-      f.cooldown = now + SPECIAL_MS;
-      room.shield = 25;
-      event(room, 'shield', role, 25, now);
-    }
-    f.action = role === 'hero' ? 'destructive' : 'special';
+    if (f.charge < SPECIAL_CHARGE) return;
+    if (role === 'boss' && (f.y > 0 || f.vy > 0)) return;
+    f.charge = 0;
+    const slam = role === 'boss';
+    f.castUntil = now + (slam ? 950 : 850);
+    room.waves.push({ id: ++room.eventId, owner: role,
+      x: Math.max(85, Math.min(715, f.x + (slam ? f.facing * 45 : 0))),
+      at: now + (slam ? SLAM_CAST_MS : WAVE_CAST_MS), resolved: false });
+    event(room, slam ? 'ground slam' : 'destructive death', role, 0, now);
+    f.action = slam ? 'slam' : 'destructive';
     f.actionStart = now;
-    f.actionEnd = now + (role === 'hero' ? 850 : 600);
+    f.actionEnd = f.castUntil;
     return;
   }
   if (!Object.hasOwn(MOVES, move)) return;
@@ -96,8 +109,8 @@ export function applyInput(room, role, input = {}, now = Date.now()) {
     if (!Number.isSafeInteger(item?.id) || item.id <= f.ack) continue;
     f.ack = item.id;
     if (item.move === 'jump') {
-      if (f.y === 0 && !f.crouch) f.vy = 495;
-    } else if (['punch', 'kick', 'heavy', 'block', 'special'].includes(item.move)) {
+      if (f.y === 0 && !f.crouch && now >= f.castUntil) f.vy = 495;
+    } else if (['punch', 'kick', 'block', 'special'].includes(item.move)) {
       action(room, role, item.move, now);
     }
   }
@@ -136,7 +149,7 @@ export function advanceRoom(room, dtMs, now = Date.now()) {
     const move = MOVES[f.action];
     if (!move || f.hit || now < f.actionStart + move.duration * .45) continue;
     f.hit = true;
-    if (Math.abs(f.x - other.x) <= move.range && Math.abs(f.y - other.y) < 65 &&
+    if (Math.abs(f.x - other.x) <= move.range && attackOverlaps(f, other, f.action, target) &&
         (other.x - f.x) * f.facing >= 0 && now >= other.blockUntil) {
       hits.push({ role, target, move: f.action, amount: randomInt(move.min, move.max + 1) });
     }
@@ -144,45 +157,42 @@ export function advanceRoom(room, dtMs, now = Date.now()) {
   for (const hit of hits) {
     let amount = hit.amount;
     const target = room.fighters[hit.target];
-    const zone = hit.move === 'punch' && Math.abs(room.fighters[hit.role].y - target.y) < 35 &&
-      !target.crouch ? 'face' : 'body';
+    const attacker = room.fighters[hit.role];
+    const targetLow = target.crouch && target.y < 1;
+    const zone = hit.move === 'punch' && !attacker.crouch && attacker.y < 1 &&
+      Math.abs(attacker.y - target.y) < 35 && !targetLow ? 'face' : 'stomach';
     room.hits.push({
       id: ++room.eventId, at: now, target: hit.target,
       zone, direction: room.fighters[hit.role].facing,
       x: target.x + target.facing * (zone === 'face' ? 8 : 28),
-      y: 309 - target.y - (zone === 'face' ? 166 : target.crouch ? 72 : 125) * (hit.target === 'boss' ? 1.15 : 1.05)
+      y: 309 - target.y - (zone === 'face' ? 166 : targetLow ? 58 : 100) * (hit.target === 'boss' ? 1.15 : 1.05)
     });
     room.hits = room.hits.slice(-8);
-    if (hit.target === 'boss' && room.shield) {
-      const absorbed = Math.min(room.shield, amount);
-      room.shield -= absorbed;
-      amount -= absorbed;
-    }
     const dealt = Math.min(room.hp[hit.target], amount);
     room.hp[hit.target] -= dealt;
-    if (hit.role === 'hero' && hit.move !== 'special') {
-      hero.charge = Math.min(HERO_CHARGE, hero.charge + dealt);
-    }
+    attacker.charge = Math.min(SPECIAL_CHARGE, attacker.charge + dealt);
     event(room, 'hit', hit.target, amount, now);
   }
-  // The expanding wave reaches the Boss at its position on the contact tick.
+  // Both shockwaves pass through blocks. A jump clears the wave at contact.
   for (const wave of room.waves) {
     const age = now - wave.at;
     if (wave.resolved || age < 0 || age > WAVE_LIFE) continue;
-    const distance = Math.abs(boss.x - wave.x);
+    const targetRole = wave.owner === 'hero' ? 'boss' : 'hero';
+    const target = room.fighters[targetRole];
+    const distance = Math.abs(target.x - wave.x);
     if (distance > age * WAVE_SPEED / 1000) continue;
     wave.resolved = true;
-    if (now < boss.blockUntil) {
-      event(room, 'blocked', 'boss', 0, now);
+    if (target.y >= WAVE_DODGE_HEIGHT) {
+      event(room, 'dodged', targetRole, 0, now);
       continue;
     }
-    const amount = Math.min(25, room.hp.boss);
-    room.hp.boss -= amount;
-    const direction = Math.sign(boss.x - wave.x) || hero.facing;
-    room.hits.push({ id: ++room.eventId, at: now, target: 'boss', zone: 'body', direction,
-      x: boss.x + boss.facing * 28, y: 309 - boss.y - 125 * 1.15 });
-    boss.x = Math.max(85, Math.min(715, boss.x + direction * 30));
-    event(room, 'hit', 'boss', amount, now);
+    const amount = Math.min(25, room.hp[targetRole]);
+    room.hp[targetRole] -= amount;
+    const direction = Math.sign(target.x - wave.x) || room.fighters[wave.owner].facing;
+    room.hits.push({ id: ++room.eventId, at: now, target: targetRole, zone: 'body', direction,
+      x: target.x + target.facing * 28, y: 309 - target.y - 125 * (targetRole === 'boss' ? 1.15 : 1.05) });
+    target.x = Math.max(85, Math.min(715, target.x + direction * 30));
+    event(room, 'hit', targetRole, amount, now);
   }
   room.waves = room.waves.filter(wave => now - wave.at < WAVE_LIFE);
   room.hits = room.hits.slice(-8);
@@ -198,9 +208,9 @@ export function publicState(room, token, now = Date.now()) {
   if (!player) throw new Error('Invalid session.');
   return {
     code: room.code, role: player.role, phase: room.phase, players: room.players.length,
-    hp: { ...room.hp }, shield: room.shield, serverTime: now,
+    hp: { ...room.hp }, serverTime: now,
     fighters: structuredClone(room.fighters), last: room.last, winner: room.winner,
     hits: room.hits.filter(hit => now - hit.at < 600),
-    waves: room.waves.map(({ id, x, at }) => ({ id, x, at }))
+    waves: room.waves.map(({ id, owner, x, at }) => ({ id, owner, x, at }))
   };
 }

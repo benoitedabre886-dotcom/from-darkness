@@ -43,7 +43,6 @@
             <div class="fighter-hud boss-hud">
               <div class="hud-label"><span><i></i> BOSS</span><strong id="boss-hp">150 / 150</strong></div>
               <div class="health-track" role="progressbar" aria-label="Boss health" aria-valuemin="0" aria-valuemax="150" aria-valuenow="150" id="boss-track"><div id="boss-bar"></div></div>
-              <div id="ward-indicator" class="ward-indicator" hidden></div>
             </div>
           </div>
           <svg class="fighters" id="arena-svg" viewBox="0 0 800 380" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
@@ -78,7 +77,6 @@
             <div class="action-grid">
               <button data-action="punch">Punch <kbd>J</kbd></button>
               <button data-action="kick">Kick <kbd>K</kbd></button>
-              <button data-action="heavy">Heavy <kbd>L</kbd></button>
               <button data-action="block">Block <kbd>B</kbd></button>
               <button data-action="special" id="special-button">Special <kbd>I</kbd></button>
             </div>
@@ -108,9 +106,9 @@
     <section class="guide" aria-labelledby="guide-title">
       <div class="section-heading"><div><div class="eyebrow"><span class="accent-line"></span> FIELD GUIDE</div><h2 id="guide-title">Combat toolkit</h2></div><span class="guide-note">SHARED MOVE SYSTEM</span></div>
       <div class="toolkit">
-        <article class="tool-card"><div class="tool-icon attack-icon" id="attack-icon"></div><div><h3>Attacks</h3><p>Punch, kick or land a heavy strike for higher damage.</p></div></article>
+        <article class="tool-card"><div class="tool-icon attack-icon" id="attack-icon"></div><div><h3>Attacks</h3><p>Punch or kick to deal damage.</p></div></article>
         <article class="tool-card"><div class="tool-icon defend-icon" id="defend-icon"></div><div><h3>Defense</h3><p>Block incoming attacks and protect your health.</p></div></article>
-        <article class="tool-card"><div class="tool-icon special-icon" id="special-icon"></div><div><h3>Specials</h3><p>Charge Destructive Death by dealing 40 damage. Iron Ward recharges in 45 seconds.</p></div></article>
+        <article class="tool-card"><div class="tool-icon special-icon" id="special-icon"></div><div><h3>Specials</h3><p>Both specials charge after 40 damage. Jump to dodge either shockwave.</p></div></article>
       </div>
     </section>
     <footer class="page-footer"><span>SHADOW CIRCUIT <i> / </i> FROM DARKNESS</span><span class="sync-indicator"><i></i> Live sync</span></footer>
@@ -122,9 +120,9 @@
     <ol>
       <li>Create a room as the Hero and share the six-character code. Your friend joins as the Boss.</li>
       <li>Move with A and D, jump with W and crouch with S. On mobile, drag the joystick.</li>
-      <li>Press J to punch, K to kick, L for a heavy strike, B to block and I for your special. Mobile has action buttons.</li>
+      <li>Press J to punch, K to kick, B to block and I for your special. Mobile has action buttons.</li>
       <li>Block briefly protects you for 0.24 seconds, followed by a short recovery. Get close enough to land attacks. The Hero has 100 HP and the Boss has 150 HP.</li>
-      <li>Hero charges Destructive Death by dealing 40 damage with regular attacks. Its arena-wide blue wave deals 25 damage and can only be stopped by blocking. Boss uses Iron Ward, which absorbs 25 damage and recharges in 45 seconds.</li>
+      <li>Deal 40 HP with regular attacks to charge Destructive Death or Monstrous Ground Slam. Both waves deal 25 HP. Jump to dodge them. Blocking does not stop them.</li>
       <li>Reduce your opponent to zero HP to win. A simultaneous knockout is a draw.</li>
     </ol>
     <button id="help-done" class="primary">Got it <span>→</span></button>

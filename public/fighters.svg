@@ -92,15 +92,6 @@
       <use href="#hero-front-arm" transform="rotate(25 110 65)"/>
       <use href="#hero-head" transform="translate(-14 1)"/>
     </g>
-    <g id="hero-heavy" stroke-linejoin="round">
-      <use href="#hero-scarf"/>
-      <use href="#hero-rear-leg"/>
-      <use href="#hero-front-leg"/>
-      <use href="#hero-torso" transform="rotate(18 95 120)"/>
-      <use href="#hero-back-arm" transform="translate(12 3)"/>
-      <use href="#hero-front-arm" transform="translate(18 -1) rotate(12 110 65)"/>
-      <use href="#hero-head" transform="translate(18 0)"/>
-    </g>
     <g id="hero-defend" stroke-linejoin="round">
       <use href="#hero-scarf"/>
       <use href="#hero-rear-leg"/>
@@ -127,15 +118,6 @@
       <use href="#boss-back-arm"/>
       <use href="#boss-front-arm" transform="rotate(-22 60 65)"/>
       <use href="#boss-head" transform="translate(13 1)"/>
-    </g>
-    <g id="boss-heavy" stroke-linejoin="round">
-      <use href="#boss-mantle"/>
-      <use href="#boss-front-leg"/>
-      <use href="#boss-rear-leg"/>
-      <use href="#boss-torso" transform="rotate(-18 100 120)"/>
-      <use href="#boss-back-arm" transform="translate(-12 3)"/>
-      <use href="#boss-front-arm" transform="translate(-18 -1) rotate(-12 60 65)"/>
-      <use href="#boss-head" transform="translate(-18 0)"/>
     </g>
     <g id="boss-defend" stroke-linejoin="round">
       <use href="#boss-mantle"/>

@@ -174,8 +174,8 @@ function renderPhase() {
       <div class="room-code-display"><strong>${state.code}</strong><button class="copy-button" data-copy>Copy</button></div>
       <div class="status-pill"><i></i> Waiting for player 2</div><button class="text-button" data-leave>Leave room</button>`;
   } else if (playing) {
-    $('special-button').innerHTML = state.role === 'hero' ? 'Destructive Death <kbd>I</kbd>' : 'Iron Ward <kbd>I</kbd>';
-    $('special-button').setAttribute('aria-label', state.role === 'hero' ? 'Destructive Death' : 'Iron Ward');
+    $('special-button').innerHTML = state.role === 'hero' ? 'Destructive Death <kbd>I</kbd>' : 'Ground Slam <kbd>I</kbd>';
+    $('special-button').setAttribute('aria-label', state.role === 'hero' ? 'Destructive Death' : 'Ground Slam');
     $('scene-status').textContent = phase === 'resolution' ? 'MATCH RESOLUTION' : 'LIVE BATTLE';
     $('round-badge').textContent = role.toUpperCase() + ' · PLAYER ' + (state.role === 'hero' ? '01' : '02');
     if (phase === 'resolution') resetInput();
@@ -207,8 +207,6 @@ function updateHud(next) {
     $(role + '-bar').style.width = hp[role] / max * 100 + '%';
     $(role + '-track').setAttribute('aria-valuenow', hp[role]);
   }
-  $('ward-indicator').hidden = !next?.shield;
-  text($('ward-indicator'), next?.shield ? 'WARD · ' + next.shield : '');
   text($('scene-status'), next ? ({ lobby: 'WAITING FOR OPPONENT', battle: 'LIVE BATTLE',
     resolution: 'MATCH RESOLUTION', finished: 'MATCH COMPLETE' })[next.phase] : 'ARENA PREVIEW');
   if (!next) text($('round-badge'), 'STANDBY');
@@ -248,7 +246,7 @@ for (const role of ['hero', 'boss']) {
   });
 }
 function drawTrail(role, fighter, motion) {
-  const active = ['punch', 'kick', 'heavy'].includes(fighter.action);
+  const active = ['punch', 'kick'].includes(fighter.action);
   const p = motion.progress, visible = active && p > .15 && p < .92;
   attr($(role + '-trail'), 'visibility', visible ? 'visible' : 'hidden');
   if (!visible) return;
@@ -264,36 +262,82 @@ function drawTrail(role, fighter, motion) {
   });
 }
 const waveGroup = $('energy-waves');
-const waveRing = svgNode('ellipse', { fill: '#138fff', 'fill-opacity': '.08', stroke: '#55caff', 'stroke-width': 3 });
-const waveFronts = [-1, 1].map(() => {
-  const g = svgNode('g');
-  const paths = [24, 10, 3].map((width, i) => {
-    const p = svgNode('path', { fill: 'none', stroke: i === 2 ? '#e7faff' : '#29b6ff',
-      'stroke-width': width, 'stroke-linecap': 'round', opacity: [0.2, .7, 1][i] });
-    g.append(p); return p;
-  });
-  waveGroup.append(g);
-  return { g, paths };
-});
-waveGroup.prepend(waveRing);
-function drawWaves(now) {
-  const wave = state?.waves?.find(w => now >= w.at && now - w.at < 700);
-  attr(waveGroup, 'visibility', wave ? 'visible' : 'hidden');
-  if (!wave) return;
-  const age = now - wave.at, r = Math.max(4, age * 1.2);
-  const height = Math.min(150, 18 + r * .42);
-  const fade = Math.min(1, (700 - age) / 100);
-  attr(waveGroup, 'opacity', fade);
-  attr(waveRing, 'cx', wave.x); attr(waveRing, 'cy', 309);
-  attr(waveRing, 'rx', r); attr(waveRing, 'ry', Math.max(3, r * .075));
-  waveFronts.forEach(({ paths }, i) => {
-    const dir = i ? 1 : -1, edge = wave.x + dir * r;
-    paths.forEach((node, j) => {
-      const x = edge - dir * j * 7;
-      attr(node, 'd', 'M' + num(x - dir * 18) + ' 309 Q' + num(x + dir * 28) + ' ' +
-        num(309 - height * .55) + ' ' + num(x - dir * 30) + ' ' + num(309 - height));
+const waveEffects = {};
+for (const role of ['hero', 'boss']) {
+  const red = role === 'boss', color = red ? '#ff304c' : '#29b6ff';
+  const group = svgNode('g', { visibility: 'hidden' });
+  const ring = svgNode('ellipse', { fill: color, 'fill-opacity': '.08', stroke: color, 'stroke-width': 3 });
+  group.append(ring);
+  const cracks = svgNode('g');
+  const shards = [];
+  if (red) {
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6, dx = Math.cos(a) * 62, dy = Math.sin(a) * 15;
+      const d = 'M0 0 L' + num(dx * .38) + ' ' + num(dy * .38) +
+        ' l' + num(dx * .12 - 5) + ' ' + num(dy * .12 + 2) +
+        ' L' + num(dx * .75) + ' ' + num(dy * .75 - 2) + ' ' + num(dx) + ' ' + num(dy);
+      cracks.append(svgNode('path', { d, fill: 'none', stroke: '#421723', 'stroke-width': 4 }),
+        svgNode('path', { d, fill: 'none', stroke: '#ff4d55', 'stroke-width': 1.5 }));
+    }
+    for (let i = 0; i < 9; i++) {
+      const shard = svgNode('path', { d: 'M-5 2 L-2 -5 5 -2 7 3 0 5Z',
+        fill: '#69404a', stroke: '#ff6a64', 'stroke-width': 1.3 });
+      shards.push(shard); cracks.append(shard);
+    }
+  }
+  group.append(cracks);
+  const fronts = [-1, 1].map(() => {
+    const paths = [20, 8, 2].map((width, i) => {
+      const p = svgNode('path', { fill: 'none', stroke: i === 2 ? (red ? '#ffe0d9' : '#e7faff') : color,
+        'stroke-width': width, 'stroke-linecap': 'round', opacity: [0.2, .7, 1][i] });
+      group.append(p); return p;
     });
+    const lightning = svgNode('path', { fill: 'none', stroke: '#ffb4a5', 'stroke-width': 2.5,
+      'stroke-linejoin': 'round' });
+    group.append(lightning);
+    return { paths, lightning };
   });
+  waveGroup.append(group);
+  waveEffects[role] = { group, ring, cracks, shards, fronts };
+}
+function drawWaves(serverNow) {
+  for (const role of ['hero', 'boss']) {
+    const now = state?.role === role ? serverNow : serverNow - clock.delay;
+    const wave = state?.waves?.find(w => w.owner === role && now >= w.at && now - w.at < 700);
+    const { group, ring, cracks, shards, fronts } = waveEffects[role];
+    attr(group, 'visibility', wave ? 'visible' : 'hidden');
+    if (!wave) continue;
+    const age = now - wave.at, r = Math.max(4, age * 1.2), red = role === 'boss';
+    const height = red ? Math.min(50, 12 + r * .25) : Math.min(150, 18 + r * .42);
+    attr(group, 'opacity', Math.min(1, (700 - age) / 100));
+    attr(ring, 'cx', wave.x); attr(ring, 'cy', 309);
+    attr(ring, 'rx', r); attr(ring, 'ry', Math.max(3, r * .075));
+    if (red) {
+      attr(cracks, 'transform', translate(wave.x, 309) + ' scale(' + num(Math.min(1, .2 + age / 70)) + ')');
+      attr(cracks, 'opacity', Math.min(1, (700 - age) / 320));
+      shards.forEach((node, i) => {
+        const t = clamp(age / (360 + i * 15), 0, 1), a = i * 2.4;
+        const x = Math.cos(a) * (12 + t * 45), y = Math.sin(a) * 9 - Math.sin(t * Math.PI) * (17 + i);
+        attr(node, 'transform', translate(x, y) + ' rotate(' + num(t * (i % 2 ? 180 : -180)) + ')');
+        attr(node, 'opacity', 1 - t);
+      });
+    }
+    fronts.forEach((front, i) => {
+      const dir = i ? 1 : -1, edge = wave.x + dir * r;
+      front.paths.forEach((node, j) => {
+        const x = edge - dir * j * 7;
+        attr(node, 'd', 'M' + num(x - dir * 18) + ' 309 Q' + num(x + dir * 28) + ' ' +
+          num(309 - height * .55) + ' ' + num(x - dir * 30) + ' ' + num(309 - height));
+      });
+      attr(front.lightning, 'visibility', red ? 'visible' : 'hidden');
+      if (red) {
+        const jitter = Math.floor(age / 55) % 3;
+        attr(front.lightning, 'd', 'M' + num(edge - dir * 40) + ' 309 l' + num(dir * 15) + ' -10 ' +
+          num(-dir * 9) + ' -8 ' + num(dir * (18 + jitter * 3)) + ' -10 ' +
+          num(-dir * 5) + ' -8 ' + num(dir * 12) + ' -8');
+      }
+    });
+  }
 }
 function drawSparks(time) {
   for (let i = sparks.length - 1; i >= 0; i--) {
@@ -313,19 +357,19 @@ function drawSparks(time) {
 function updateControlsHud(now) {
   if (!state) return;
   const fighter = state.fighters[state.role];
-  const remaining = Math.max(0, Math.ceil((fighter.cooldown - now) / 1000));
   const special = $('special-button');
   const hero = state.role === 'hero', charge = fighter.charge || 0;
-  special.disabled = hero ? charge < 40 : remaining > 0;
-  special.title = hero ? 'Charge by dealing regular damage' : remaining ? 'Recharge ' + remaining + 's' : 'Use Iron Ward';
-  $('charge-display').hidden = !hero;
-  if (hero) {
-    text($('charge-value'), charge + ' / 40');
-    $('charge-bar').style.width = charge / 40 * 100 + '%';
-    document.querySelector('.charge-track').setAttribute('aria-valuenow', charge);
-  }
+  special.disabled = charge < 40;
+  special.title = 'Charge by dealing regular damage';
+  $('charge-display').hidden = false;
+  $('charge-display').classList.toggle('boss-charge', !hero);
+  text($('charge-label'), hero ? 'Destructive Death' : 'Monstrous Ground Slam');
+  text($('charge-value'), charge + ' / 40');
+  $('charge-bar').style.width = charge / 40 * 100 + '%';
+  document.querySelector('.charge-track').setAttribute('aria-valuenow', charge);
+  document.querySelector('.charge-track').setAttribute('aria-label', hero ? 'Destructive Death charge' : 'Ground Slam charge');
   const keyHint = special.querySelector('kbd');
-  if (keyHint) text(keyHint, !hero && remaining ? remaining + 's' : 'I');
+  if (keyHint) text(keyHint, 'I');
   const block = document.querySelector('[data-action="block"]');
   const left = clamp(fighter.blockUntil - now, 0, 240);
   block.classList.toggle('blocking', left > 0);
@@ -354,6 +398,7 @@ function draw(time) {
       const latest = snapshots.at(-1);
       localTrack = updateLocal(localTrack, latest.fighters[role], movement(), now, latest.serverTime, dt);
       x = localTrack.x; y = localTrack.y;
+      f.y = y;
       f.axis = movement().axis;
     } else if (own) localTrack = null;
     const size = role === 'hero' ? 1.05 : 1.15;
@@ -368,7 +413,8 @@ function draw(time) {
     attr($(role + '-shadow'), 'opacity', num(Math.max(.25, .7 - y / 500)));
     pose(role, f, motion);
     if (partsReady) drawTrail(role, f, motion);
-    const filter = f.action === 'special' ? 'drop-shadow(0 0 13px #d39aff)' : '';
+    const filter = f.action === 'destructive' ? 'drop-shadow(0 0 9px #35baff)' :
+      f.action === 'slam' ? 'drop-shadow(0 0 9px #ff344f)' : '';
     const body = $(role + '-fighter');
     if (body.style.filter !== filter) body.style.filter = filter;
   }
@@ -376,7 +422,7 @@ function draw(time) {
     lastHudSecond = Math.floor(now / 100); updateControlsHud(now);
   } else if (!state) $('move-reveal').hidden = true;
   drawSparks(time);
-  drawWaves(state?.role === 'hero' ? now : now - clock.delay);
+  drawWaves(now);
   requestAnimationFrame(draw);
 }
 prepareSparks();
@@ -401,7 +447,7 @@ $('controls').addEventListener('click', async event => {
     catch { showError('Room code: ' + state.code); }
   }
 });
-const actionKeys = { KeyJ: 'punch', KeyK: 'kick', KeyL: 'heavy', KeyB: 'block', KeyI: 'special',
+const actionKeys = { KeyJ: 'punch', KeyK: 'kick', KeyB: 'block', KeyI: 'special',
   KeyW: 'jump', ArrowUp: 'jump', Space: 'jump' };
 const movementKeys = ['KeyA','KeyD','KeyS','ArrowLeft','ArrowRight','ArrowDown'];
 window.addEventListener('keydown', event => {

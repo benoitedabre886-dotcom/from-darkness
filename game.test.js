@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoom, joinRoom, applyInput, advanceRoom, publicState, BLOCK_MS, BLOCK_RECOVERY_MS,
-  HERO_CHARGE, WAVE_CAST_MS, WAVE_SPEED, SPECIAL_MS } from './game.js';
+  HERO_CHARGE, SPECIAL_CHARGE, WAVE_CAST_MS, SLAM_CAST_MS, WAVE_SPEED, WAVE_DODGE_HEIGHT } from './game.js';
 import { makeServer } from './server.js';
 
 function pair() {
@@ -48,12 +48,38 @@ test('block has a short contact window and cannot be chained during recovery', (
 
 test('attacks require range and input events are only applied once', () => {
   const { room } = pair();
-  input(room, 'hero', 'heavy', 1, 1000);
-  advanceRoom(room, 33, 1350);
+  input(room, 'hero', 'kick', 1, 1000);
+  advanceRoom(room, 33, 1250);
   assert.equal(room.hp.boss, 150);
   advanceRoom(room, 33, 1800);
-  input(room, 'hero', 'heavy', 1, 1800);
+  input(room, 'hero', 'kick', 1, 1800);
   assert.equal(room.fighters.hero.action, null);
+});
+
+test('both fighters can strike from crouch and air and block in either stance', () => {
+  for (const role of ['hero', 'boss']) {
+    const other = role === 'hero' ? 'boss' : 'hero';
+    for (const stance of ['crouch', 'air']) {
+      for (const blocking of [false, true]) {
+        const { room } = pair();
+        const fighter = room.fighters[role], target = room.fighters[other];
+        fighter.x = role === 'hero' ? 350 : 430;
+        target.x = role === 'hero' ? 430 : 350;
+        fighter.y = stance === 'air' ? 90 : 0;
+        fighter.crouch = stance === 'crouch';
+        applyInput(room, role, { crouch: fighter.crouch, events: [{ id: 1, move: 'punch' }] }, 1000);
+        if (blocking) {
+          target.y = stance === 'air' ? 30 : 0;
+          applyInput(room, other, { crouch: stance === 'crouch', events: [{ id: 1, move: 'block' }] }, 1150);
+        }
+        advanceRoom(room, 0, 1200);
+        assert.equal(fighter.crouch, stance === 'crouch');
+        assert.equal(fighter.y, stance === 'air' ? 90 : 0);
+        if (blocking) assert.equal(room.hp[other], other === 'hero' ? 100 : 150);
+        else assert.ok(room.hp[other] < (other === 'hero' ? 100 : 150));
+      }
+    }
+  }
 });
 
 test('late input frames do not reverse movement or replay actions', () => {
@@ -83,54 +109,86 @@ test('landed hits carry contact coordinates and misses do not spark', () => {
   assert.equal(publicState(room, hero.token, 1900).hits.length, 0);
 });
 
+test('kicks and crouched punches report stomach impacts', () => {
+  for (const [move, crouch] of [['kick', false], ['punch', true]]) {
+    const { room, hero } = pair();
+    room.fighters.hero.x = 350;
+    room.fighters.boss.x = 430;
+    applyInput(room, 'hero', { crouch, events: [{ id: 1, move }] }, 1000);
+    advanceRoom(room, 0, 1300);
+    const hit = publicState(room, hero.token, 1300).hits[0];
+    assert.equal(hit.zone, 'stomach');
+    assert.ok(hit.y > 170);
+  }
+});
+
 test('Hero charges from actual regular damage and spends charge on the wave', () => {
   const { room } = pair();
   room.fighters.hero.x = 350;
   room.fighters.boss.x = 430;
   input(room, 'hero', 'special', 1, 1000);
   assert.equal(room.waves.length, 0);
-  input(room, 'hero', 'heavy', 2, 1100);
-  advanceRoom(room, 0, 1424);
-  assert.equal(room.fighters.hero.charge, 150 - room.hp.boss);
-  advanceRoom(room, 0, 1820);
-  input(room, 'hero', 'heavy', 3, 1900);
-  advanceRoom(room, 0, 2224);
+  for (let i = 0; i < 4 && room.fighters.hero.charge < HERO_CHARGE; i++) {
+    const start = 1100 + i * 600;
+    input(room, 'hero', 'kick', i + 2, start);
+    advanceRoom(room, 0, start + 234);
+    assert.equal(room.fighters.hero.charge, Math.min(HERO_CHARGE, 150 - room.hp.boss));
+    advanceRoom(room, 0, start + 520);
+  }
   assert.equal(room.fighters.hero.charge, HERO_CHARGE);
-  advanceRoom(room, 0, 2620);
   const hp = room.hp.boss;
-  input(room, 'hero', 'special', 4, 2700);
+  input(room, 'hero', 'special', 6, 3500);
   assert.equal(room.fighters.hero.charge, 0);
-  advanceRoom(room, 0, 3000);
+  advanceRoom(room, 0, 3800);
   assert.equal(room.hp.boss, hp - 25);
   assert.equal(room.fighters.hero.charge, 0);
 });
 
-test('wave crosses the arena, ignores jumping and can only be blocked', () => {
-  for (const blocked of [false, true]) {
-    const { room } = pair();
-    room.fighters.hero.x = 85;
-    room.fighters.boss.x = 715;
-    room.fighters.boss.y = 100;
-    room.fighters.hero.charge = HERO_CHARGE;
-    room.shield = 25;
-    input(room, 'hero', 'special', 1, 1000);
-    const contact = 1000 + WAVE_CAST_MS + Math.ceil(630 / WAVE_SPEED * 1000);
-    if (blocked) input(room, 'boss', 'block', 1, contact - 50);
-    advanceRoom(room, 0, contact - 1);
-    assert.equal(room.hp.boss, 150);
-    advanceRoom(room, 0, contact);
-    assert.equal(room.hp.boss, blocked ? 150 : 125);
-    assert.equal(room.shield, 25);
-    advanceRoom(room, 0, contact + 20);
-    assert.equal(room.hp.boss, blocked ? 150 : 125);
+test('both waves cross the arena and only jumping dodges them', () => {
+  for (const owner of ['hero', 'boss']) {
+    const target = owner === 'hero' ? 'boss' : 'hero';
+    for (const defense of ['none', 'block', 'jump']) {
+      const { room, hero } = pair();
+      room.fighters.hero.x = 85;
+      room.fighters.boss.x = 715;
+      const caster = room.fighters[owner], victim = room.fighters[target];
+      caster.charge = SPECIAL_CHARGE;
+      input(room, owner, 'special', 1, 1000);
+      assert.equal(caster.charge, 0);
+      const wave = publicState(room, hero.token, 1000).waves[0];
+      assert.equal(wave.owner, owner);
+      assert.equal(wave.at, 1000 + (owner === 'hero' ? WAVE_CAST_MS : SLAM_CAST_MS));
+      const contact = wave.at + Math.ceil(Math.abs(victim.x - wave.x) / WAVE_SPEED * 1000);
+      if (defense === 'block') input(room, target, 'block', 1, contact - 50);
+      if (defense === 'jump') victim.y = WAVE_DODGE_HEIGHT;
+      advanceRoom(room, 0, contact - 1);
+      const hp = room.hp[target];
+      advanceRoom(room, 0, contact);
+      assert.equal(room.hp[target], hp - (defense === 'jump' ? 0 : 25));
+      assert.equal(caster.charge, 0);
+      advanceRoom(room, 0, contact + 20);
+      assert.equal(room.hp[target], hp - (defense === 'jump' ? 0 : 25));
+    }
   }
 });
 
-test('Boss Iron Ward retains its cooldown', () => {
+test('Boss charges Ground Slam with regular damage', () => {
   const { room } = pair();
+  room.fighters.hero.x = 350;
+  room.fighters.boss.x = 430;
   input(room, 'boss', 'special', 1, 1000);
-  assert.equal(room.shield, 25);
-  assert.equal(room.fighters.boss.cooldown, 1000 + SPECIAL_MS);
+  assert.equal(room.waves.length, 0);
+  for (let i = 0; i < 4 && room.fighters.boss.charge < SPECIAL_CHARGE; i++) {
+    const start = 1100 + i * 600;
+    input(room, 'boss', 'kick', i + 2, start);
+    advanceRoom(room, 0, start + 234);
+    assert.equal(room.fighters.boss.charge, Math.min(SPECIAL_CHARGE, 100 - room.hp.hero));
+    advanceRoom(room, 0, start + 520);
+  }
+  assert.equal(room.fighters.boss.charge, SPECIAL_CHARGE);
+  input(room, 'boss', 'special', 6, 3500);
+  assert.equal(room.fighters.boss.action, 'slam');
+  assert.equal(room.fighters.boss.charge, 0);
 });
 
 test('simultaneous knockout enters resolution then finishes', () => {

@@ -21,11 +21,10 @@ Open http://localhost:3000. Create a room as the Hero and join the code in a sec
 | Crouch | S or down arrow | Drag joystick down |
 | Punch | J | Punch button |
 | Kick | K | Kick button |
-| Heavy strike | L | Heavy button |
 | Block | B | Block button |
 | Special | I | Special button |
 
-Block lasts one second. It cannot be refreshed while active. Get close enough to land an attack. The Hero starts with 100 HP and the Boss with 150 HP. Spirit Heal restores up to 25 HP and Iron Ward absorbs 25 damage. Specials recharge after 45 seconds. A simultaneous knockout is a draw.
+Block lasts 0.24 seconds with a short recovery. Get close enough to land regular attacks. The Hero starts with 100 HP and the Boss with 150 HP. Each fighter charges their special by dealing 40 HP of regular damage. Destructive Death and Monstrous Ground Slam each deal 25 HP across the arena. Jump to dodge either wave. Blocking does not stop them. A simultaneous knockout is a draw.
 
 ## Online hosting
 

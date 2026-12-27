@@ -9,11 +9,6 @@ const neutral = {
 const pose = (changes = {}) => ({ ...neutral, ...changes });
 const guard = pose({ root: [-5, 3], lean: -7, head: 5,
   frontHand: [148, 52], backHand: [137, 78] });
-const crouch = pose({ root: [0, 22], lean: 12, head: -8,
-  frontHand: [147, 96], backHand: [122, 108] });
-const airborne = pose({ root: [0, -2], lean: 8, head: -5,
-  frontFoot: [130, 169, 18], backFoot: [57, 172, -18],
-  frontHand: [150, 65], backHand: [122, 80] });
 const tracks = {
   punch: [
     [0, neutral],
@@ -29,17 +24,13 @@ const tracks = {
     [.62, pose({ root: [-13, 0], lean: -24, head: 13, frontFoot: [173, 120, -8], frontHand: [150, 70], backHand: [120, 85] })],
     [1, neutral]
   ],
-  heavy: [
+  slam: [
     [0, neutral],
-    [.22, pose({ root: [-12, 3], lean: -19, head: 9, frontFoot: [142, 191, 0], frontHand: [135, 48], backHand: [118, 83] })],
-    [.45, pose({ root: [15, 2], lean: 24, head: -15, frontFoot: [152, 191, 0], frontHand: [211, 79], backHand: [122, 85] })],
-    [.62, pose({ root: [17, 3], lean: 27, head: -16, frontFoot: [152, 191, 0], frontHand: [211, 84], backHand: [122, 85] })],
-    [1, neutral]
-  ],
-  special: [
-    [0, neutral],
-    [.3, pose({ root: [-4, 5], lean: -8, head: 8, frontHand: [147, 92], backHand: [120, 88] })],
-    [.55, pose({ root: [0, 0], lean: -5, head: -8, frontHand: [148, 35], backHand: [119, 39] })],
+    [.17, pose({ root: [-5, 0], lean: -18, head: 9, frontHand: [130, 24], backHand: [122, 85] })],
+    [.32, pose({ root: [0, 43], lean: 42, head: -12, frontFoot: [140, 193, 0],
+      backFoot: [57, 193, 0], frontHand: [139, 194], backHand: [116, 123] })],
+    [.55, pose({ root: [0, 43], lean: 42, head: -12, frontFoot: [140, 193, 0],
+      backFoot: [57, 193, 0], frontHand: [139, 194], backHand: [116, 123] })],
     [1, neutral]
   ],
   destructive: [
@@ -128,9 +119,7 @@ export function calculatePose(fighter, motion) {
   frontHand: [157 - swing * .4, 68 + Math.abs(swing) * .2],
     backHand: [128 + swing * .4, 87 + Math.abs(swing) * .2]
   });
-  base = mixPose(base, crouch, motion.crouch || 0);
   const jumpWeight = ease(clamp((fighter.y || 0) / 35, 0, 1));
-  base = mixPose(base, airborne, jumpWeight);
   base = mixPose(base, guard, motion.guard || 0);
   const track = tracks[fighter.action];
   if (track) {
@@ -138,8 +127,34 @@ export function calculatePose(fighter, motion) {
     const weight = Math.min(ease(p / .12), ease((1 - p) / .18));
     base = mixPose(base, sampleTrack(track, p), weight);
   }
+  // Apply the stance after the move, so a strike or block cannot stand the
+  // fighter up. Keep planted feet fixed while lowering the hips and hands.
+  const low = (motion.crouch || 0) * (['destructive', 'slam'].includes(fighter.action) ? 0 : 1);
+  if (low) {
+    base = { ...base, root: [base.root[0], base.root[1] + 22 * low],
+      lean: base.lean + 8 * low, head: base.head - 5 * low,
+      frontHand: [base.frontHand[0] - 6 * low, base.frontHand[1] + 20 * low],
+      backHand: [base.backHand[0] - 6 * low, base.backHand[1] + 20 * low] };
+  }
+  if (jumpWeight) {
+    const kicking = fighter.action === 'kick';
+    const striking = fighter.action === 'punch';
+    base = { ...base, lean: base.lean + 4 * jumpWeight,
+      frontFoot: kicking ? base.frontFoot : [base.frontFoot[0] + jumpWeight,
+        base.frontFoot[1] - 24 * jumpWeight, base.frontFoot[2] + 18 * jumpWeight],
+      backFoot: [base.backFoot[0] - 10 * jumpWeight, base.backFoot[1] - 21 * jumpWeight,
+        base.backFoot[2] - 18 * jumpWeight],
+      frontHand: [base.frontHand[0], base.frontHand[1] + (striking ? 18 : 0) * jumpWeight] };
+  }
   if (motion.reaction) {
     const { age, direction, zone } = motion.reaction;
+    if (zone === 'stomach') {
+      const bend = stomachRecoil(age), sign = direction || -1;
+      return { ...base, root: [base.root[0] + sign * 6 * bend, base.root[1] + 7 * bend],
+        lean: base.lean + 27 * bend, head: base.head + 10 * bend,
+        frontHand: mixValue(base.frontHand, [119, 110], bend * .9),
+        backHand: mixValue(base.backHand, [98, 112], bend * .9) };
+    }
     const recoil = hitRecoil(age);
     const sign = direction || -1;
     base = { ...base, root: [base.root[0] + sign * 4 * recoil, base.root[1] + 2 * recoil],
@@ -147,6 +162,14 @@ export function calculatePose(fighter, motion) {
       head: base.head + sign * (zone === 'face' ? 25 : 5) * recoil };
   }
   return base;
+}
+
+// The abdomen contracts quickly, stays folded briefly, then straightens.
+export function stomachRecoil(age) {
+  if (age < 0 || age >= 480) return 0;
+  if (age < 65) return ease(age / 65);
+  if (age < 155) return 1;
+  return 1 - ease((age - 155) / 325);
 }
 
 // Quick contact followed by a damped return to the fighting stance.
