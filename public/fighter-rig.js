@@ -148,6 +148,13 @@ export function calculatePose(fighter, motion) {
   }
   if (motion.reaction) {
     const { age, direction, zone } = motion.reaction;
+    if (zone === 'leg') {
+      const buckle = hitRecoil(age), sign = direction || -1;
+      return { ...base, root: [base.root[0] + sign * 5 * buckle, base.root[1] + 13 * buckle],
+        lean: base.lean - sign * 9 * buckle, head: base.head + sign * 4 * buckle,
+        frontFoot: [base.frontFoot[0] + sign * 12 * buckle, base.frontFoot[1] - 5 * buckle,
+          base.frontFoot[2] + 12 * buckle] };
+    }
     if (zone === 'stomach') {
       const bend = stomachRecoil(age), sign = direction || -1;
       return { ...base, root: [base.root[0] + sign * 6 * bend, base.root[1] + 7 * bend],
@@ -158,8 +165,8 @@ export function calculatePose(fighter, motion) {
     const recoil = hitRecoil(age);
     const sign = direction || -1;
     base = { ...base, root: [base.root[0] + sign * 4 * recoil, base.root[1] + 2 * recoil],
-      lean: base.lean + sign * (zone === 'face' ? 12 : 16) * recoil,
-      head: base.head + sign * (zone === 'face' ? 25 : 5) * recoil };
+      lean: base.lean + sign * (zone === 'face' ? 12 : zone === 'chest' ? 24 : 16) * recoil,
+      head: base.head + sign * (zone === 'face' ? 32 : zone === 'chest' ? 12 : 5) * recoil };
   }
   return base;
 }

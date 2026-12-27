@@ -122,6 +122,20 @@ test('kicks and crouched punches report stomach impacts', () => {
   }
 });
 
+test('jumping kicks react at the actual contact height', () => {
+  for (const [height, zone] of [[0, 'stomach'], [60, 'chest'], [105, 'face']]) {
+    const { room, hero } = pair();
+    room.fighters.hero.x = 350;
+    room.fighters.hero.y = height;
+    room.fighters.boss.x = 430;
+    input(room, 'hero', 'kick', 1, 1000);
+    advanceRoom(room, 0, 1300);
+    const hit = publicState(room, hero.token, 1300).hits[0];
+    assert.equal(hit.zone, zone);
+    assert.equal(hit.y, 309 - height - (height ? 85 : 95));
+  }
+});
+
 test('Hero charges from actual regular damage and spends charge on the wave', () => {
   const { room } = pair();
   room.fighters.hero.x = 350;

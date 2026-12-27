@@ -18,14 +18,24 @@ const ROLES = ['hero', 'boss'];
 
 // Heights are measured upward from each fighter's feet. Air attacks angle
 // downward so a jumping player can reach a grounded opponent.
-export function attackOverlaps(attacker, target, move, targetRole) {
+export function strikeHeight(attacker, move) {
   const low = attacker.crouch && attacker.y < 1;
   const air = attacker.y >= 1;
-  const height = air ? { punch: 65, kick: 42 }[move]
+  const height = air ? { punch: 105, kick: 85 }[move]
     : low ? { punch: 80, kick: 38 }[move]
-      : { punch: 135, kick: 95 }[move];
-  if (height === undefined) return false;
-  const strikeY = attacker.y + height;
+      : { punch: 175, kick: 95 }[move];
+  return height === undefined ? null : attacker.y + height;
+}
+
+export function impactZone(strikeY, target, targetRole) {
+  const scale = targetRole === 'boss' ? 1.15 : 1.05;
+  const height = (strikeY - target.y - (target.crouch && target.y < 1 ? 22 : 0) * scale) / scale;
+  return height >= 150 ? 'face' : height >= 120 ? 'chest' : height >= 60 ? 'stomach' : 'leg';
+}
+
+export function attackOverlaps(attacker, target, move, targetRole) {
+  const strikeY = strikeHeight(attacker, move);
+  if (strikeY === null) return false;
   const targetTop = target.y + (target.crouch && target.y < 1 ? 125 : 175) * (targetRole === 'boss' ? 1.1 : 1);
   const reach = { punch: 22, kick: 25 }[move];
   return strikeY + reach >= target.y + 15 && strikeY - reach <= targetTop;
@@ -156,21 +166,21 @@ export function advanceRoom(room, dtMs, now = Date.now()) {
     f.hit = true;
     if (Math.abs(f.x - other.x) <= move.range && attackOverlaps(f, other, f.action, target) &&
         (other.x - f.x) * f.facing >= 0 && now >= other.blockUntil) {
-      hits.push({ role, target, move: f.action, amount: randomInt(move.min, move.max + 1) });
+      hits.push({ role, target, strikeY: strikeHeight(f, f.action), amount: randomInt(move.min, move.max + 1) });
     }
   }
   for (const hit of hits) {
     let amount = hit.amount;
     const target = room.fighters[hit.target];
     const attacker = room.fighters[hit.role];
-    const targetLow = target.crouch && target.y < 1;
-    const zone = hit.move === 'punch' && !attacker.crouch && attacker.y < 1 &&
-      Math.abs(attacker.y - target.y) < 35 && !targetLow ? 'face' : 'stomach';
+    const zone = impactZone(hit.strikeY, target, hit.target);
+    const scale = hit.target === 'boss' ? 1.15 : 1.05;
+    const contactHeight = Math.max(20 * scale, Math.min(hit.strikeY - target.y, 175 * scale));
     room.hits.push({
       id: ++room.eventId, at: now, target: hit.target,
       zone, direction: room.fighters[hit.role].facing,
-      x: target.x + target.facing * (zone === 'face' ? 8 : 28),
-      y: 309 - target.y - (zone === 'face' ? 166 : targetLow ? 58 : 100) * (hit.target === 'boss' ? 1.15 : 1.05)
+      x: target.x + target.facing * (zone === 'face' ? 8 : zone === 'leg' ? 22 : 28),
+      y: 309 - target.y - contactHeight
     });
     room.hits = room.hits.slice(-8);
     const dealt = Math.min(room.hp[hit.target], amount);
