@@ -219,12 +219,21 @@ test('two clients join and receive live input state', async () => {
     assert.equal((await fetch(base + '/health')).status, 200);
     const a = await post('create', {});
     assert.equal(a.state.phase, 'lobby');
-    const b = await post('join', { code: a.state.code });
+    assert.equal((await post('room-roles', { code: a.state.code })).taken, 'hero');
+    const occupiedHero = await post('join', { code: a.state.code, role: 'hero' });
+    assert.equal(occupiedHero.status, 400);
+    assert.match(occupiedHero.error, /Hero is already taken/);
+    assert.equal((await post('state', { code: a.state.code, token: a.token })).state.phase, 'lobby');
+    const b = await post('join', { code: a.state.code, role: 'boss' });
     assert.equal(b.state.role, 'boss');
     assert.equal(b.state.phase, 'battle');
     const bossCreator = await post('create', { role: 'boss' });
     assert.equal(bossCreator.state.role, 'boss');
-    const heroJoiner = await post('join', { code: bossCreator.state.code });
+    assert.equal((await post('room-roles', { code: bossCreator.state.code })).taken, 'boss');
+    const occupiedBoss = await post('join', { code: bossCreator.state.code, role: 'boss' });
+    assert.equal(occupiedBoss.status, 400);
+    assert.match(occupiedBoss.error, /Boss is already taken/);
+    const heroJoiner = await post('join', { code: bossCreator.state.code, role: 'hero' });
     assert.equal(heroJoiner.state.role, 'hero');
     assert.equal(heroJoiner.state.phase, 'battle');
     const bossFrame = await post('frame', { code: bossCreator.state.code, token: bossCreator.token,

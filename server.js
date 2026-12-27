@@ -69,11 +69,18 @@ export function makeServer() {
         rooms.set(room.code, room);
         return json(res, 200, { token: player.token, state: publicState(room, player.token) });
       }
+      if (req.method === 'POST' && url.pathname === '/api/room-roles') {
+        const input = await body(req);
+        const room = rooms.get(String(input.code || '').trim().toUpperCase());
+        if (!room) return json(res, 404, { error: 'Room not found. Check the code and try again.' });
+        if (room.phase !== 'lobby') return json(res, 409, { error: 'Room is full or already started.' });
+        return json(res, 200, { taken: room.players[0].role });
+      }
       if (req.method === 'POST' && url.pathname === '/api/join') {
         const input = await body(req);
         const room = rooms.get(String(input.code || '').trim().toUpperCase());
         if (!room) return json(res, 404, { error: 'Room not found. Check the code and try again.' });
-        const player = joinRoom(room);
+        const player = joinRoom(room, Date.now(), input.role);
         return json(res, 200, { token: player.token, state: publicState(room, player.token) });
       }
       if (['/api/state', '/api/frame'].includes(url.pathname) && req.method === 'POST') {

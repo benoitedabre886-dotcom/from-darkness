@@ -21,6 +21,7 @@ let snapshots = [], events = [], sequence = 0, frameSequence = 0, inFlight = 0, 
 let lastSuccess = 0, lastLobbyPoll = 0;
 let joyX = 0, joyY = 0, joyPointer = null, keys = new Set(), errorTimer;
 let lastConnectionError = false, partsReady = false;
+let joinAvailability = null, lookupVersion = 0;
 const clock = new MotionClock();
 const rigs = { hero: createRig(), boss: createRig() };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -102,10 +103,10 @@ function applyState(next, sentAt = Date.now()) {
 async function enterRoom(route, code) {
   if (busy) return;
   busy = true; showError('');
-  const role = route === 'create' ? $('create-role').value : undefined;
+  const role = route === 'create' ? $('create-role').value : $('join-role').value;
   $('controls').querySelectorAll('button,input,select').forEach(el => el.disabled = true);
   try {
-    const result = await api(route, code ? { code } : { role });
+    const result = await api(route, code ? { code, role } : { role });
     generation++; snapshots = []; events = []; sequence = 0; frameSequence = 0; phaseKey = '';
     clock.reset(); localTrack = null; lastHitId = 0; sparks.length = 0;
     saveSession({ code: result.state.code, token: result.token });
@@ -428,15 +429,55 @@ function draw(time) {
 }
 prepareSparks();
 
-$('controls').addEventListener('submit', event => {
+function showRoleNotice() {
+  const notice = $('role-notice'), selected = $('join-role')?.value;
+  if (!notice) return;
+  const taken = joinAvailability?.taken;
+  const name = taken === 'hero' ? 'Hero' : 'Boss';
+  const other = taken === 'hero' ? 'Boss' : 'Hero';
+  notice.hidden = !taken;
+  notice.textContent = taken ? (selected === taken
+    ? `${name} is already occupied. Change your fighter to ${other} to join.`
+    : `${name} is already occupied. ${other} is available.`) : '';
+}
+
+async function checkJoinRoles() {
+  const code = $('room-code')?.value.trim().toUpperCase();
+  const version = ++lookupVersion;
+  joinAvailability = null;
+  showRoleNotice();
+  if (code?.length !== 6) return;
+  try {
+    const result = await api('room-roles', { code });
+    if (version !== lookupVersion || $('room-code')?.value !== code) return;
+    joinAvailability = { code, taken: result.taken };
+    showRoleNotice();
+  } catch {
+    // The join request will show the current room error if the player submits.
+  }
+}
+
+$('controls').addEventListener('submit', async event => {
   if (event.target.id !== 'join-form') return;
   event.preventDefault();
   const code = $('room-code').value.trim().toUpperCase();
   if (code.length !== 6) return showError('Enter a six-character room code.');
+  await checkJoinRoles();
+  if (joinAvailability?.code === code && joinAvailability.taken === $('join-role')?.value) {
+    showRoleNotice();
+    return;
+  }
   enterRoom('join', code);
 });
 $('controls').addEventListener('input', event => {
-  if (event.target.id === 'room-code') event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (event.target.id === 'room-code') {
+    event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    checkJoinRoles();
+  }
+  if (event.target.id === 'join-role') showRoleNotice();
+});
+$('controls').addEventListener('change', event => {
+  if (event.target.id === 'join-role') showRoleNotice();
 });
 $('controls').addEventListener('click', async event => {
   const button = event.target.closest('button');

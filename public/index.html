@@ -99,6 +99,9 @@
         <form id="join-form">
           <label for="room-code">Room code</label>
           <input id="room-code" name="code" placeholder="Enter 6-character code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+          <label for="join-role">Choose your fighter</label>
+          <select id="join-role"><option value="hero">Hero</option><option value="boss">Boss</option></select>
+          <p id="role-notice" class="panel-copy" role="status" hidden></p>
           <button class="secondary" type="submit">Join room <span aria-hidden="true">→</span></button>
         </form>
       </aside>
