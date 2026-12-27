@@ -92,15 +92,13 @@
         <div class="panel-kicker"><span class="kicker-mark"></span> GAME LOBBY</div>
         <h2>Enter the arena</h2>
         <p class="panel-copy">Create a private room or join a friend using their room code.</p>
-        <label for="create-role">Choose your fighter</label>
-        <select id="create-role"><option value="hero">Hero</option><option value="boss">Boss</option></select>
+        <label for="fighter-role">Choose your fighter</label>
+        <select id="fighter-role"><option value="hero">Hero</option><option value="boss">Boss</option></select>
         <button class="primary" id="create-room" type="button">Create room <span aria-hidden="true">→</span></button>
         <div class="or-divider"><span></span> OR JOIN <span></span></div>
         <form id="join-form">
           <label for="room-code">Room code</label>
           <input id="room-code" name="code" placeholder="Enter 6-character code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-          <label for="join-role">Choose your fighter</label>
-          <select id="join-role"><option value="hero">Hero</option><option value="boss">Boss</option></select>
           <p id="role-notice" class="panel-copy" role="status" hidden></p>
           <button class="secondary" type="submit">Join room <span aria-hidden="true">→</span></button>
         </form>

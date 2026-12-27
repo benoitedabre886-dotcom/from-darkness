@@ -103,7 +103,7 @@ function applyState(next, sentAt = Date.now()) {
 async function enterRoom(route, code) {
   if (busy) return;
   busy = true; showError('');
-  const role = route === 'create' ? $('create-role').value : $('join-role').value;
+  const role = $('fighter-role').value;
   $('controls').querySelectorAll('button,input,select').forEach(el => el.disabled = true);
   try {
     const result = await api(route, code ? { code, role } : { role });
@@ -430,7 +430,7 @@ function draw(time) {
 prepareSparks();
 
 function showRoleNotice() {
-  const notice = $('role-notice'), selected = $('join-role')?.value;
+  const notice = $('role-notice'), selected = $('fighter-role')?.value;
   if (!notice) return;
   const taken = joinAvailability?.taken;
   const name = taken === 'hero' ? 'Hero' : 'Boss';
@@ -463,7 +463,7 @@ $('controls').addEventListener('submit', async event => {
   const code = $('room-code').value.trim().toUpperCase();
   if (code.length !== 6) return showError('Enter a six-character room code.');
   await checkJoinRoles();
-  if (joinAvailability?.code === code && joinAvailability.taken === $('join-role')?.value) {
+  if (joinAvailability?.code === code && joinAvailability.taken === $('fighter-role')?.value) {
     showRoleNotice();
     return;
   }
@@ -474,10 +474,10 @@ $('controls').addEventListener('input', event => {
     event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     checkJoinRoles();
   }
-  if (event.target.id === 'join-role') showRoleNotice();
+  if (event.target.id === 'fighter-role') showRoleNotice();
 });
 $('controls').addEventListener('change', event => {
-  if (event.target.id === 'join-role') showRoleNotice();
+  if (event.target.id === 'fighter-role') showRoleNotice();
 });
 $('controls').addEventListener('click', async event => {
   const button = event.target.closest('button');
