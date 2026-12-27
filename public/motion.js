@@ -3,6 +3,9 @@ export const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 export const blend = (a, b, t) => a + (b - a) * t;
 export const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const damping = (dt, tau) => 1 - Math.exp(-clamp(dt, 0, 50) / tau);
+// Keyboard movement is relative to the opponent, for either fighter.
+export const keyboardAxis = (forward, backward, facing) => forward === backward ? 0 :
+  (Number(forward) - Number(backward)) * (facing < 0 ? -1 : 1);
 
 // The parry rises quickly, then returns to the ready position.
 export function blockEnvelope(start, now) {

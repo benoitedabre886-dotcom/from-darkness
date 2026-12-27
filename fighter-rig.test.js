@@ -66,7 +66,7 @@ test('face impacts snap the head back and settle into the stance', () => {
 test('stomach impacts fold the torso and draw the hands down before recovery', () => {
   const idle = calculatePose({}, {});
   const hit = calculatePose({}, { reaction: { age: 80, zone: 'stomach', direction: -1 } });
-  assert.ok(hit.lean > idle.lean + 20);
+  assert.ok(hit.lean > idle.lean + 15);
   assert.ok(hit.frontHand[1] > idle.frontHand[1]);
   assert.ok(hit.backHand[1] > idle.backHand[1]);
   assert.equal(stomachRecoil(480), 0);
@@ -81,7 +81,7 @@ test('crouching kicks extend low and leg hits buckle the stance', () => {
   assert.ok(low.frontFoot[1] > standing.frontFoot[1] + 40);
   const idle = calculatePose({}, {});
   const hit = calculatePose({}, { reaction: { age: 55, zone: 'leg', direction: -1 } });
-  assert.ok(hit.root[1] > idle.root[1] + 10);
+  assert.ok(hit.root[1] > idle.root[1] + 7);
   assert.deepEqual(calculatePose({}, { reaction: { age: 400, zone: 'leg' } }), idle);
 });
 

@@ -1,4 +1,4 @@
-import { clamp, MotionClock, sampleFighter, createRig, updateRig, updateLocal, reactionFor } from './motion.js';
+import { clamp, MotionClock, sampleFighter, createRig, updateRig, updateLocal, reactionFor, keyboardAxis } from './motion.js';
 import { createFighterRig, renderFighterRig, strikeTip } from './fighter-rig.js';
 
 const $ = id => document.getElementById(id);
@@ -132,9 +132,10 @@ function queue(move) {
   if (events.length < 16) events.push({ id: ++sequence, move });
 }
 function movement() {
-  const left = keys.has('KeyA') || keys.has('ArrowLeft');
-  const right = keys.has('KeyD') || keys.has('ArrowRight');
-  return { axis: Math.abs(joyX) > .15 ? joyX : Number(right) - Number(left),
+  const backward = keys.has('KeyA') || keys.has('ArrowLeft');
+  const forward = keys.has('KeyD') || keys.has('ArrowRight');
+  const facing = state?.fighters[state.role]?.facing || 1;
+  return { axis: Math.abs(joyX) > .15 ? joyX : keyboardAxis(forward, backward, facing),
     crouch: keys.has('KeyS') || keys.has('ArrowDown') || joyY > .55 };
 }
 async function sendFrame() {

@@ -16,7 +16,7 @@ Open http://localhost:3000. Create a room as the Hero and join the code in a sec
 
 | Action | Keyboard | Mobile |
 | --- | --- | --- |
-| Move | A / D or left / right arrows | Drag joystick sideways |
+| Move | A / left arrow = backward, D / right arrow = forward relative to opponent | Drag joystick sideways |
 | Jump | W, up arrow or space | Drag joystick up |
 | Crouch | S or down arrow | Drag joystick down |
 | Punch | J | Punch button |

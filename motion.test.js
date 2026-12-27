@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MotionClock, sampleFighter, attackEnvelope, createRig, updateRig, updateLocal, reactionFor, blockEnvelope } from './public/motion.js';
+import { MotionClock, sampleFighter, attackEnvelope, createRig, updateRig, updateLocal, reactionFor, blockEnvelope, keyboardAxis } from './public/motion.js';
+
+test('keyboard forward and backward follow either fighter facing', () => {
+  for (const facing of [1, -1]) {
+    assert.equal(keyboardAxis(true, false, facing), facing);
+    assert.equal(keyboardAxis(false, true, facing), -facing);
+    assert.equal(keyboardAxis(true, true, facing), 0);
+  }
+});
 
 test('clock smooths jitter and adapts interpolation delay', () => {
   const clock = new MotionClock();

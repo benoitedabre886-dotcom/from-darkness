@@ -155,23 +155,23 @@ export function calculatePose(fighter, motion) {
     const { age, direction, zone } = motion.reaction;
     if (zone === 'leg') {
       const buckle = hitRecoil(age), sign = direction || -1;
-      return { ...base, root: [base.root[0] + sign * 5 * buckle, base.root[1] + 13 * buckle],
-        lean: base.lean - sign * 9 * buckle, head: base.head + sign * 4 * buckle,
-        frontFoot: [base.frontFoot[0] + sign * 12 * buckle, base.frontFoot[1] - 5 * buckle,
-          base.frontFoot[2] + 12 * buckle] };
+      return { ...base, root: [base.root[0] + sign * 4 * buckle, base.root[1] + 10 * buckle],
+        lean: base.lean - sign * 7 * buckle, head: base.head + sign * 3 * buckle,
+        frontFoot: [base.frontFoot[0] + sign * 8 * buckle, base.frontFoot[1] - 4 * buckle,
+          base.frontFoot[2] + 8 * buckle] };
     }
     if (zone === 'stomach') {
       const bend = stomachRecoil(age), sign = direction || -1;
-      return { ...base, root: [base.root[0] + sign * 6 * bend, base.root[1] + 7 * bend],
-        lean: base.lean + 27 * bend, head: base.head + 10 * bend,
-        frontHand: mixValue(base.frontHand, [119, 110], bend * .9),
-        backHand: mixValue(base.backHand, [98, 112], bend * .9) };
+      return { ...base, root: [base.root[0] + sign * 5 * bend, base.root[1] + 5 * bend],
+        lean: base.lean + 20 * bend, head: base.head + 7 * bend,
+        frontHand: mixValue(base.frontHand, [119, 110], bend * .65),
+        backHand: mixValue(base.backHand, [98, 112], bend * .65) };
     }
     const recoil = hitRecoil(age);
     const sign = direction || -1;
-    base = { ...base, root: [base.root[0] + sign * 4 * recoil, base.root[1] + 2 * recoil],
-      lean: base.lean + sign * (zone === 'face' ? 12 : zone === 'chest' ? 24 : 16) * recoil,
-      head: base.head + sign * (zone === 'face' ? 32 : zone === 'chest' ? 12 : 5) * recoil };
+    base = { ...base, root: [base.root[0] + sign * 3 * recoil, base.root[1] + 2 * recoil],
+      lean: base.lean + sign * (zone === 'face' ? 9 : zone === 'chest' ? 17 : 12) * recoil,
+      head: base.head + sign * (zone === 'face' ? 23 : zone === 'chest' ? 9 : 4) * recoil };
   }
   return base;
 }
