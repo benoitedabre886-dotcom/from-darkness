@@ -136,6 +136,24 @@ test('jumping kicks react at the actual contact height', () => {
   }
 });
 
+test('crouching kicks hit below the hips and trigger leg reactions', () => {
+  for (const role of ['hero', 'boss']) {
+    const other = role === 'hero' ? 'boss' : 'hero';
+    for (const targetCrouched of [false, true]) {
+      const { room } = pair();
+      room.fighters[role].x = 350;
+      room.fighters[other].x = 430;
+      room.fighters[other].crouch = targetCrouched;
+      applyInput(room, role, { crouch: true, events: [{ id: 1, move: 'kick' }] }, 1000);
+      advanceRoom(room, 0, 1300);
+      const hit = room.hits.at(-1);
+      assert.equal(hit.target, other);
+      assert.equal(hit.zone, 'leg');
+      assert.equal(hit.y, 309 - 38);
+    }
+  }
+});
+
 test('Hero charges from actual regular damage and spends charge on the wave', () => {
   const { room } = pair();
   room.fighters.hero.x = 350;

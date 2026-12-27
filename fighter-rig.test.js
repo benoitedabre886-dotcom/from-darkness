@@ -73,6 +73,18 @@ test('stomach impacts fold the torso and draw the hands down before recovery', (
   assert.deepEqual(calculatePose({}, { reaction: { age: 480, zone: 'stomach' } }), idle);
 });
 
+test('crouching kicks extend low and leg hits buckle the stance', () => {
+  const fighter = { action: 'kick', y: 0 };
+  const standing = calculatePose(fighter, { progress: .45, crouch: 0 });
+  const low = calculatePose(fighter, { progress: .45, crouch: 1 });
+  assert.ok(low.frontFoot[1] > low.root[1] + 140);
+  assert.ok(low.frontFoot[1] > standing.frontFoot[1] + 40);
+  const idle = calculatePose({}, {});
+  const hit = calculatePose({}, { reaction: { age: 55, zone: 'leg', direction: -1 } });
+  assert.ok(hit.root[1] > idle.root[1] + 10);
+  assert.deepEqual(calculatePose({}, { reaction: { age: 400, zone: 'leg' } }), idle);
+});
+
 test('both fighters keep the rear forearm and fist in front of the torso', () => {
   class Node {
     children = [];

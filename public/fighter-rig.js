@@ -135,6 +135,11 @@ export function calculatePose(fighter, motion) {
       lean: base.lean + 8 * low, head: base.head - 5 * low,
       frontHand: [base.frontHand[0] - 6 * low, base.frontHand[1] + 20 * low],
       backHand: [base.backHand[0] - 6 * low, base.backHand[1] + 20 * low] };
+    if (fighter.action === 'kick' && fighter.y < 1) {
+      // Keep the extended foot below the hips throughout a crouching kick.
+      base.frontFoot = [base.frontFoot[0], blend(base.frontFoot[1], 193, .75 * low),
+        base.frontFoot[2] + 8 * low];
+    }
   }
   if (jumpWeight) {
     const kicking = fighter.action === 'kick';
