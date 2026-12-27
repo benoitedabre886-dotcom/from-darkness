@@ -16,8 +16,8 @@ const mix = (a, b, t) => Object.fromEntries(Object.keys(a).map(k => [k,
 export const IDLE = Object.freeze({
   shift: 0, torso: 9, head: -9,
   frontArm: 130, frontElbow: -110, backArm: 130, backElbow: -125,
-  frontThigh: -48, frontKnee: 60, frontFoot: -102,
-  backThigh: 45, backKnee: -57, backFoot: -78
+  frontThigh: -55, frontKnee: 67, frontFoot: -102,
+  backThigh: 52, backKnee: -64, backFoot: -78
 });
 const pose = changes => ({ ...IDLE, ...changes });
 const CROUCH = pose({ torso: 15, head: -10, frontThigh: -48, frontKnee: 100,

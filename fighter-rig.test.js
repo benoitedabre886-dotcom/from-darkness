@@ -42,7 +42,7 @@ test('idle, walking, crouching, high kicks and punches have distinct poses', () 
 
 test('ready stance keeps a wide base and both hands forward of the torso', () => {
   const bones = skeletonFor({});
-  assert.ok(bones.frontFoot.b[0] - bones.backFoot.b[0] > 45);
+  assert.ok(bones.frontFoot.b[0] - bones.backFoot.b[0] > 60);
   assert.ok(bones.frontHand.b[0] > bones.backHand.b[0] + 15);
   assert.ok(bones.backHand.b[0] > bones.torso.b[0] + 12);
   assert.ok(Math.abs(bones.frontFoot.b[1] - bones.backFoot.b[1]) < 5);
