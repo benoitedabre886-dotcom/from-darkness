@@ -22,6 +22,7 @@ let lastSuccess = 0, lastLobbyPoll = 0;
 let joyX = 0, joyY = 0, joyPointer = null, keys = new Set(), errorTimer;
 let lastConnectionError = false, partsReady = false;
 let joinAvailability = null, lookupVersion = 0;
+let selectedRole = null, pendingFighterAction = null;
 const clock = new MotionClock();
 const rigs = { hero: createRig(), boss: createRig() };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -102,8 +103,17 @@ function applyState(next, sentAt = Date.now()) {
 }
 async function enterRoom(route, code) {
   if (busy) return;
+  if (!selectedRole) {
+    pendingFighterAction = () => enterRoom(route, code);
+    $('fighter-dialog').showModal();
+    return;
+  }
+  if (route === 'join' && joinAvailability?.code === code && joinAvailability.taken === selectedRole) {
+    showRoleNotice();
+    return;
+  }
   busy = true; showError('');
-  const role = $('fighter-role').value;
+  const role = selectedRole;
   $('controls').querySelectorAll('button,input,select').forEach(el => el.disabled = true);
   try {
     const result = await api(route, code ? { code, role } : { role });
@@ -168,7 +178,7 @@ function renderPhase() {
   $('game-grid').classList.toggle('playing', playing);
   $('live-controls').hidden = phase !== 'battle';
   const controls = $('controls');
-  if (!state) { controls.innerHTML = homeControls; return; }
+  if (!state) { controls.innerHTML = homeControls; updateFighterSelection(); return; }
   const role = roleNames[state.role];
   const kicker = `<div class="panel-kicker"><span class="kicker-mark"></span> ${role.toUpperCase()} · ${phase === 'lobby' ? 'LOBBY' : 'LIVE DUEL'}</div>`;
   if (phase === 'lobby') {
@@ -429,8 +439,15 @@ function draw(time) {
 }
 prepareSparks();
 
+function updateFighterSelection() {
+  const status = $('fighter-selection');
+  if (!status) return;
+  status.hidden = !selectedRole;
+  status.textContent = selectedRole ? `Selected: ${roleNames[selectedRole]}` : '';
+}
+
 function showRoleNotice() {
-  const notice = $('role-notice'), selected = $('fighter-role')?.value;
+  const notice = $('role-notice'), selected = selectedRole;
   if (!notice) return;
   const taken = joinAvailability?.taken;
   const name = taken === 'hero' ? 'Hero' : 'Boss';
@@ -463,7 +480,7 @@ $('controls').addEventListener('submit', async event => {
   const code = $('room-code').value.trim().toUpperCase();
   if (code.length !== 6) return showError('Enter a six-character room code.');
   await checkJoinRoles();
-  if (joinAvailability?.code === code && joinAvailability.taken === $('fighter-role')?.value) {
+  if (joinAvailability?.code === code && joinAvailability.taken === selectedRole) {
     showRoleNotice();
     return;
   }
@@ -474,15 +491,12 @@ $('controls').addEventListener('input', event => {
     event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     checkJoinRoles();
   }
-  if (event.target.id === 'fighter-role') showRoleNotice();
-});
-$('controls').addEventListener('change', event => {
-  if (event.target.id === 'fighter-role') showRoleNotice();
 });
 $('controls').addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.id === 'create-room') enterRoom('create');
+  if (button.id === 'fighter-picker') { pendingFighterAction = null; $('fighter-dialog').showModal(); }
+  else if (button.id === 'create-room') enterRoom('create');
   else if (button.hasAttribute('data-leave')) leaveRoom();
   else if (button.hasAttribute('data-copy') && state) {
     try { await navigator.clipboard.writeText(state.code); button.textContent = 'Copied'; }
@@ -531,6 +545,20 @@ for (const type of ['pointerup','pointercancel','lostpointercapture']) {
   });
 }
 const help = $('help-dialog');
+const fighterDialog = $('fighter-dialog');
+$('fighter-close').addEventListener('click', () => fighterDialog.close());
+fighterDialog.addEventListener('close', () => { pendingFighterAction = null; });
+for (const button of fighterDialog.querySelectorAll('[data-fighter]')) {
+  button.addEventListener('click', () => {
+    selectedRole = button.dataset.fighter;
+    const action = pendingFighterAction;
+    pendingFighterAction = null;
+    fighterDialog.close();
+    updateFighterSelection();
+    showRoleNotice();
+    if (action) action();
+  });
+}
 $('help-open').addEventListener('click', () => { resetInput(); help.showModal(); });
 $('help-close').addEventListener('click', () => help.close());
 $('help-done').addEventListener('click', () => help.close());
