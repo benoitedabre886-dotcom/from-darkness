@@ -20,7 +20,7 @@ let session = null, state = null, phaseKey = '', generation = 0;
 let snapshots = [], events = [], sequence = 0, frameSequence = 0, inFlight = 0, busy = false;
 let lastSuccess = 0, lastLobbyPoll = 0;
 let joyX = 0, joyY = 0, joyPointer = null, keys = new Set(), errorTimer;
-let lastConnectionError = false, partsReady = false;
+let lastConnectionError = false;
 let joinAvailability = null, lookupVersion = 0;
 let selectedRole = null, pendingFighterAction = null;
 const clock = new MotionClock();
@@ -200,18 +200,12 @@ function renderPhase() {
 }
 
 const skeletons = {};
-async function prepareFighters() {
-  try {
-    const response = await fetch('/fighters.svg');
-    const doc = new DOMParser().parseFromString(await response.text(), 'image/svg+xml');
-    $('arena-svg').prepend(document.importNode(doc.querySelector('defs'), true));
-    for (const role of ['hero', 'boss']) {
-      const rig = createFighterRig(role);
-      $(role + '-sprite').replaceWith(rig.root);
-      skeletons[role] = rig;
-    }
-    partsReady = true;
-  } catch { /* The original idle sprites remain available. */ }
+function prepareFighters() {
+  for (const role of ['hero', 'boss']) {
+    const rig = createFighterRig(role);
+    $(role + '-sprite').replaceWith(rig.root);
+    skeletons[role] = rig;
+  }
 }
 function updateHud(next) {
   const hp = next?.hp || { hero: 100, boss: 150 };
@@ -231,7 +225,7 @@ const num = n => Math.round(n * 10) / 10;
 const rot = (angle, x, y) => 'rotate(' + num(angle) + ' ' + x + ' ' + y + ')';
 const translate = (x, y) => 'translate(' + num(x) + ' ' + num(y) + ')';
 function pose(role, f, motion) {
-  if (partsReady) renderFighterRig(skeletons[role], f, motion);
+  renderFighterRig(skeletons[role], f, motion);
 }
 
 function prepareSparks() {
@@ -417,15 +411,12 @@ function draw(time) {
     const size = role === 'hero' ? 1.05 : 1.15;
     const motion = updateRig(rigs[role], f, renderTime, dt, reducedMotion.matches, { x, scale: size });
     motion.reaction = reactionFor(state?.hits || [], role, renderTime, f.facing);
-    const flip = partsReady ? f.facing : (role === 'hero' ? f.facing : -f.facing);
-    const crouch = partsReady ? 1 : 1 - .28 * motion.crouch;
-    const bob = !partsReady && state?.phase === 'battle' ? motion.breath * .9 : 0;
-    attr($(role + '-position'), 'transform', translate(x, 309 - y + bob) +
-      ' scale(' + num(flip * size * 100) / 100 + ' ' + num(size * crouch * 100) / 100 + ') translate(-100 -203)');
+    attr($(role + '-position'), 'transform', translate(x, 309 - y) +
+      ' scale(' + num(f.facing * size * 100) / 100 + ' ' + size + ') translate(-100 -203)');
     attr($(role + '-shadow'), 'cx', num(x));
     attr($(role + '-shadow'), 'opacity', num(Math.max(.25, .7 - y / 500)));
     pose(role, f, motion);
-    if (partsReady) drawTrail(role, f, motion);
+    drawTrail(role, f, motion);
     const filter = f.action === 'destructive' ? 'drop-shadow(0 0 9px #35baff)' :
       f.action === 'slam' ? 'drop-shadow(0 0 9px #ff344f)' : '';
     const body = $(role + '-fighter');

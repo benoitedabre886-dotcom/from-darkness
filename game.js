@@ -1,4 +1,6 @@
 import { randomInt, randomBytes } from 'node:crypto';
+import { skeletonFor, activeHitbox, worldHitbox, bodyHitboxes, intersectHitboxes,
+  STRIKE_START, STRIKE_END } from './public/skeleton.js';
 
 export const MOVES = {
   punch: { min: 5, max: 15, duration: 400, range: 105 },
@@ -16,29 +18,10 @@ export const WAVE_LIFE = 700;
 export const SPEED = 245;
 const ROLES = ['hero', 'boss'];
 
-// Heights are measured upward from each fighter's feet. Air attacks angle
-// downward so a jumping player can reach a grounded opponent.
-export function strikeHeight(attacker, move) {
-  const low = attacker.crouch && attacker.y < 1;
-  const air = attacker.y >= 1;
-  const height = air ? { punch: 105, kick: 85 }[move]
-    : low ? { punch: 80, kick: 38 }[move]
-      : { punch: 175, kick: 95 }[move];
-  return height === undefined ? null : attacker.y + height;
-}
-
-export function impactZone(strikeY, target, targetRole) {
-  const scale = targetRole === 'boss' ? 1.15 : 1.05;
-  const height = (strikeY - target.y - (target.crouch && target.y < 1 ? 22 : 0) * scale) / scale;
-  return height >= 150 ? 'face' : height >= 120 ? 'chest' : height >= 60 ? 'stomach' : 'leg';
-}
-
-export function attackOverlaps(attacker, target, move, targetRole) {
-  const strikeY = strikeHeight(attacker, move);
-  if (strikeY === null) return false;
-  const targetTop = target.y + (target.crouch && target.y < 1 ? 125 : 175) * (targetRole === 'boss' ? 1.1 : 1);
-  const reach = { punch: 22, kick: 25 }[move];
-  return strikeY + reach >= target.y + 15 && strikeY - reach <= targetTop;
+function combatSkeleton(fighter, now) {
+  const duration = MOVES[fighter.action]?.duration || (fighter.actionEnd - fighter.actionStart);
+  const progress = fighter.action && duration > 0 ? (now - fighter.actionStart) / duration : 0;
+  return { progress, bones: skeletonFor(fighter, { progress }) };
 }
 
 function fighter(x) {
@@ -107,6 +90,7 @@ function action(room, role, move, now) {
   f.actionStart = now;
   f.actionEnd = now + MOVES[move].duration;
   f.hit = false;
+  f.strikeProgress = STRIKE_START;
 }
 
 // Inputs are applied on arrival. Repeated event IDs are ignored after a retry.
@@ -162,25 +146,37 @@ export function advanceRoom(room, dtMs, now = Date.now()) {
     const target = role === 'hero' ? 'boss' : 'hero';
     const other = room.fighters[target];
     const move = MOVES[f.action];
-    if (!move || f.hit || now < f.actionStart + move.duration * .45) continue;
+    if (!move || f.hit || (other.x - f.x) * f.facing < 0) continue;
+    const progress = (now - f.actionStart) / move.duration;
+    if (progress < STRIKE_START || f.strikeProgress >= STRIKE_END) continue;
+    const targetBones = combatSkeleton(other, now).bones;
+    const bodies = bodyHitboxes(targetBones, other, target);
+    // Sweep small angular steps across the strike window so fast hands and
+    // feet cannot pass through a target between server ticks.
+    const from = f.strikeProgress ?? STRIKE_START, to = Math.min(progress, STRIKE_END);
+    let contact = null;
+    const steps = Math.max(1, Math.ceil((to - from) / .025));
+    for (let i = 0; i <= steps && !contact; i++) {
+      const t = from + (to - from) * i / steps;
+      const box = activeHitbox(f.action, t, skeletonFor(f, { progress: t }));
+      if (box) contact = intersectHitboxes(worldHitbox(box, f, role), bodies);
+    }
+    f.strikeProgress = to;
+    if (!contact) continue;
     f.hit = true;
-    if (Math.abs(f.x - other.x) <= move.range && attackOverlaps(f, other, f.action, target) &&
-        (other.x - f.x) * f.facing >= 0 && now >= other.blockUntil) {
-      hits.push({ role, target, strikeY: strikeHeight(f, f.action), amount: randomInt(move.min, move.max + 1) });
+    if (now >= other.blockUntil) {
+      hits.push({ role, target, contact, amount: randomInt(move.min, move.max + 1) });
     }
   }
   for (const hit of hits) {
     let amount = hit.amount;
     const target = room.fighters[hit.target];
     const attacker = room.fighters[hit.role];
-    const zone = impactZone(hit.strikeY, target, hit.target);
-    const scale = hit.target === 'boss' ? 1.15 : 1.05;
-    const contactHeight = Math.max(20 * scale, Math.min(hit.strikeY - target.y, 175 * scale));
+    const zone = hit.contact.zone;
     room.hits.push({
       id: ++room.eventId, at: now, target: hit.target,
       zone, direction: room.fighters[hit.role].facing,
-      x: target.x + target.facing * (zone === 'face' ? 8 : zone === 'leg' ? 22 : 28),
-      y: 309 - target.y - contactHeight
+      x: hit.contact.point[0], y: 309 - hit.contact.point[1]
     });
     room.hits = room.hits.slice(-8);
     const dealt = Math.min(room.hp[hit.target], amount);

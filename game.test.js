@@ -56,6 +56,18 @@ test('attacks require range and input events are only applied once', () => {
   assert.equal(room.fighters.hero.action, null);
 });
 
+test('a target entering after the strike window is not hit', () => {
+  const { room } = pair();
+  room.fighters.hero.x = 350;
+  room.fighters.boss.x = 600;
+  input(room, 'hero', 'punch', 1, 1000);
+  advanceRoom(room, 0, 1250);
+  room.fighters.boss.x = 430;
+  advanceRoom(room, 0, 1300);
+  assert.equal(room.hp.boss, 150);
+  assert.equal(room.hits.length, 0);
+});
+
 test('both fighters can strike from crouch and air and block in either stance', () => {
   for (const role of ['hero', 'boss']) {
     const other = role === 'hero' ? 'boss' : 'hero';
@@ -66,10 +78,10 @@ test('both fighters can strike from crouch and air and block in either stance', 
         fighter.x = role === 'hero' ? 350 : 430;
         target.x = role === 'hero' ? 430 : 350;
         fighter.y = stance === 'air' ? 90 : 0;
+        target.y = stance === 'air' ? 90 : 0;
         fighter.crouch = stance === 'crouch';
         applyInput(room, role, { crouch: fighter.crouch, events: [{ id: 1, move: 'punch' }] }, 1000);
         if (blocking) {
-          target.y = stance === 'air' ? 30 : 0;
           applyInput(room, other, { crouch: stance === 'crouch', events: [{ id: 1, move: 'block' }] }, 1150);
         }
         advanceRoom(room, 0, 1200);
@@ -101,15 +113,15 @@ test('landed hits carry contact coordinates and misses do not spark', () => {
   advanceRoom(room, 33, 1200);
   const hits = publicState(room, hero.token, 1200).hits;
   assert.equal(hits.length, 1);
-  assert.equal(hits[0].x, 422);
-  assert.equal(hits[0].zone, 'face');
+  assert.ok(Math.abs(hits[0].x - 430) < 25);
+  assert.ok(['face', 'chest'].includes(hits[0].zone));
   assert.equal(hits[0].direction, 1);
   assert.ok(hits[0].y > 0 && hits[0].y < 309);
   advanceRoom(room, 33, 1900);
   assert.equal(publicState(room, hero.token, 1900).hits.length, 0);
 });
 
-test('kicks and crouched punches report stomach impacts', () => {
+test('kicks and crouched punches report contact on the torso', () => {
   for (const [move, crouch] of [['kick', false], ['punch', true]]) {
     const { room, hero } = pair();
     room.fighters.hero.x = 350;
@@ -117,13 +129,13 @@ test('kicks and crouched punches report stomach impacts', () => {
     applyInput(room, 'hero', { crouch, events: [{ id: 1, move }] }, 1000);
     advanceRoom(room, 0, 1300);
     const hit = publicState(room, hero.token, 1300).hits[0];
-    assert.equal(hit.zone, 'stomach');
-    assert.ok(hit.y > 170);
+    assert.ok(['stomach', 'chest'].includes(hit.zone));
+    assert.ok(hit.y > 140 && hit.y < 230);
   }
 });
 
-test('jumping kicks react at the actual contact height', () => {
-  for (const [height, zone] of [[0, 'stomach'], [60, 'chest'], [105, 'face']]) {
+test('jumping kicks react at the actual contact height and can pass above a target', () => {
+  for (const [height, zone] of [[0, 'chest'], [30, 'chest'], [60, 'face'], [105, null]]) {
     const { room, hero } = pair();
     room.fighters.hero.x = 350;
     room.fighters.hero.y = height;
@@ -131,8 +143,8 @@ test('jumping kicks react at the actual contact height', () => {
     input(room, 'hero', 'kick', 1, 1000);
     advanceRoom(room, 0, 1300);
     const hit = publicState(room, hero.token, 1300).hits[0];
-    assert.equal(hit.zone, zone);
-    assert.equal(hit.y, 309 - height - (height ? 85 : 95));
+    assert.equal(hit?.zone || null, zone);
+    if (hit) assert.ok(hit.y < 220);
   }
 });
 
@@ -149,7 +161,7 @@ test('crouching kicks hit below the hips and trigger leg reactions', () => {
       const hit = room.hits.at(-1);
       assert.equal(hit.target, other);
       assert.equal(hit.zone, 'leg');
-      assert.equal(hit.y, 309 - 38);
+      assert.ok(hit.y > 235 && hit.y < 310);
     }
   }
 });
@@ -227,7 +239,7 @@ test('simultaneous knockout enters resolution then finishes', () => {
   const { room } = pair();
   room.hp = { hero: 1, boss: 1 };
   room.fighters.hero.x = 350;
-  room.fighters.boss.x = 430;
+  room.fighters.boss.x = 440;
   input(room, 'hero', 'punch', 1, 1000);
   input(room, 'boss', 'punch', 1, 1000);
   advanceRoom(room, 33, 1200);
@@ -249,6 +261,7 @@ test('two clients join and receive live input state', async () => {
   }
   try {
     assert.equal((await fetch(base + '/health')).status, 200);
+    assert.equal((await fetch(base + '/skeleton.js')).status, 200);
     const a = await post('create', {});
     assert.equal(a.state.phase, 'lobby');
     assert.equal((await post('room-roles', { code: a.state.code })).taken, 'hero');

@@ -1,0 +1,275 @@
+// Angles are degrees in SVG coordinates. Limb angles are relative to their
+// parent bone; the root is the pelvis. Both the server and renderer use this rig.
+export const LENGTHS = Object.freeze({
+  torso: 54, neck: 12, upperArm: 30, forearm: 27, hand: 12,
+  thigh: 42, shin: 41, foot: 19
+});
+export const STRIKE_START = .38;
+export const STRIKE_END = .62;
+export const fighterScale = role => role === 'boss' ? 1.15 : 1.05;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const smooth = t => t * t * (3 - 2 * t);
+export const lerpAngle = (a, b, t) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
+const mix = (a, b, t) => Object.fromEntries(Object.keys(a).map(k => [k,
+  k === 'shift' ? a[k] + (b[k] - a[k]) * t : lerpAngle(a[k], b[k], t)]));
+
+export const IDLE = Object.freeze({
+  shift: 0, torso: 6, head: -5,
+  frontArm: 125, frontElbow: -100, backArm: 150, backElbow: -110,
+  frontThigh: -35, frontKnee: 45, frontFoot: -100,
+  backThigh: 32, backKnee: -42, backFoot: -80
+});
+const pose = changes => ({ ...IDLE, ...changes });
+const CROUCH = pose({ torso: 15, head: -10, frontThigh: -48, frontKnee: 100,
+  frontFoot: -142, backThigh: -30, backKnee: 110, backFoot: -170 });
+const GUARD = pose({ torso: -5, head: 8, frontArm: 105, frontElbow: -120,
+  backArm: 135, backElbow: -125 });
+const STEP = pose({ torso: 9, frontThigh: -50, frontKnee: 28, frontFoot: -80,
+  backThigh: 42, backKnee: -35, backFoot: -95 });
+const PASS = pose({ torso: 8, frontThigh: -20, frontKnee: 65, frontFoot: -125,
+  backThigh: 12, backKnee: -20, backFoot: -75 });
+const WALK = [[0, STEP], [.25, PASS], [.5, {
+  ...STEP, frontThigh: 20, frontKnee: -25, frontFoot: -85,
+  backThigh: -45, backKnee: 45, backFoot: -90
+}], [.75, { ...PASS, frontThigh: -5, frontKnee: 20, frontFoot: -105,
+  backThigh: -35, backKnee: 70, backFoot: -130 }], [1, STEP]];
+// Times are normalized over the move's duration. Contact holds through .62.
+const TRACKS = {
+  punch: [
+    [0, IDLE],
+    [.22, pose({ shift: -5, torso: -5, head: 5, frontArm: 135, frontElbow: -115 })],
+    [.45, pose({ shift: 9, torso: 15, head: -10, frontArm: 60, frontElbow: 8,
+      backArm: 155, backElbow: -115, frontThigh: -25, backThigh: 25 })],
+    [.62, pose({ shift: 9, torso: 15, head: -10, frontArm: 60, frontElbow: 8,
+      backArm: 155, backElbow: -115, frontThigh: -25, backThigh: 25 })],
+    [1, IDLE]
+  ],
+  kick: [
+    [0, IDLE],
+    [.22, pose({ shift: -7, torso: -9, head: 5, frontThigh: -75, frontKnee: 110, frontFoot: -125 })],
+    [.45, pose({ shift: -12, torso: -24, head: 14, frontThigh: -150, frontKnee: 10,
+      frontFoot: 50, frontArm: 130, backArm: 150 })],
+    [.62, pose({ shift: -12, torso: -24, head: 14, frontThigh: -150, frontKnee: 10,
+      frontFoot: 50, frontArm: 130, backArm: 150 })],
+    [.8, pose({ shift: -5, torso: -8, frontThigh: -70, frontKnee: 105, frontFoot: -125 })],
+    [1, IDLE]
+  ],
+  lowKick: [
+    [0, CROUCH],
+    [.22, { ...CROUCH, frontThigh: -65, frontKnee: 105 }],
+    [.45, { ...CROUCH, shift: -8, torso: 2, frontThigh: -105, frontKnee: 35, frontFoot: 70 }],
+    [.62, { ...CROUCH, shift: -8, torso: 2, frontThigh: -105, frontKnee: 35, frontFoot: 70 }],
+    [1, CROUCH]
+  ],
+  slam: [
+    [0, IDLE],
+    [.17, pose({ torso: -12, frontArm: 65, frontElbow: -30 })],
+    [.32, { ...CROUCH, torso: 45, head: -18, frontArm: 15, frontElbow: 0 }],
+    [.55, { ...CROUCH, torso: 45, head: -18, frontArm: 15, frontElbow: 0 }],
+    [1, IDLE]
+  ],
+  destructive: [
+    [0, IDLE],
+    [.13, { ...CROUCH, frontArm: 110, frontElbow: -90 }],
+    [.22, { ...CROUCH, torso: 8, frontArm: 95, frontElbow: -5 }],
+    [.62, { ...CROUCH, torso: 8, frontArm: 95, frontElbow: -5 }],
+    [1, IDLE]
+  ]
+};
+
+export function sampleAngles(track, progress) {
+  const t = clamp(progress, 0, 1);
+  for (let i = 1; i < track.length; i++) {
+    const [end, b] = track[i], [start, a] = track[i - 1];
+    if (t <= end) return mix(a, b, smooth((t - start) / (end - start)));
+  }
+  return { ...track.at(-1)[1] };
+}
+
+// Periodic cubic interpolation keeps the walking cycle moving through each
+// key without stopping at the seam.
+function sampleWalk(cycle) {
+  const n = WALK.length - 1, phase = cycle * n;
+  const i = Math.floor(phase) % n, t = phase - Math.floor(phase);
+  const keys = [-1, 0, 1, 2].map(d => WALK[(i + d + n) % n][1]);
+  return Object.fromEntries(Object.keys(IDLE).map(k => {
+    const [p, a, b, q] = keys.map(v => v[k]);
+    const unwrap = (base, value) => k === 'shift' ? value : lerpAngle(base, value, 1);
+    const prev = unwrap(a, p), end = unwrap(a, b), next = unwrap(end, q);
+    const m0 = (end - prev) / 2, m1 = (next - a) / 2;
+    return [k, (2*t**3 - 3*t*t + 1)*a + (t**3 - 2*t*t + t)*m0 +
+      (-2*t**3 + 3*t*t)*end + (t**3 - t*t)*m1];
+  }));
+}
+
+const point = (p, angle, length) => {
+  const r = angle * Math.PI / 180;
+  return [p[0] + Math.cos(r) * length, p[1] + Math.sin(r) * length];
+};
+
+export function poseAngles(fighter = {}, motion = {}) {
+  const crouch = clamp(motion.crouch ?? Number(Boolean(fighter.crouch && !fighter.y)), 0, 1);
+  let base = mix(IDLE, CROUCH, crouch);
+  const walk = clamp(motion.walkWeight || 0, 0, 1), phase = motion.gait || 0;
+  if (walk) {
+    const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
+    base = mix(base, sampleWalk(cycle), walk * (1 - crouch));
+  }
+  base.torso += (motion.breath || 0) * 1.2;
+  base = mix(base, GUARD, clamp(motion.guard || 0, 0, 1) * (1 - crouch * .5));
+  const name = fighter.action;
+  if (TRACKS[name]) {
+    const t = clamp(motion.progress || 0, 0, 1);
+    const weight = Math.min(smooth(clamp(t / .12, 0, 1)), smooth(clamp((1 - t) / .18, 0, 1)));
+    let actionPose = sampleAngles(TRACKS[name], t);
+    if (name === 'kick' && crouch) {
+      actionPose = mix(actionPose, sampleAngles(TRACKS.lowKick, t), crouch);
+    } else if (crouch && !['slam', 'destructive'].includes(name)) {
+      actionPose = mix(actionPose, { ...actionPose, torso: actionPose.torso + 5,
+        frontThigh: CROUCH.frontThigh, frontKnee: CROUCH.frontKnee, frontFoot: CROUCH.frontFoot,
+        backThigh: CROUCH.backThigh, backKnee: CROUCH.backKnee, backFoot: CROUCH.backFoot }, crouch);
+    }
+    base = mix(base, actionPose, weight);
+  }
+  if (fighter.y > 0 && !fighter.action) {
+    const air = clamp(fighter.y / 35, 0, 1);
+    base.frontKnee += 22 * air;
+    base.backKnee += 28 * air;
+  }
+  const reaction = motion.reaction;
+  if (reaction && reaction.age >= 0) {
+    const duration = reaction.zone === 'stomach' ? 480 : 380;
+    const t = clamp(reaction.age / duration, 0, 1);
+    const recoil = Math.sin(Math.PI * Math.pow(t, .6)) * (1 - t);
+    const sign = reaction.direction || -1;
+    if (reaction.zone === 'leg') {
+      base.frontKnee += 22 * recoil;
+      base.torso -= 7 * sign * recoil;
+    } else if (reaction.zone === 'stomach') {
+      base.torso += 23 * recoil;
+      base.head += 6 * recoil;
+    } else {
+      base.torso += sign * (reaction.zone === 'chest' ? 22 : 12) * recoil;
+      base.head += sign * (reaction.zone === 'face' ? 30 : 9) * recoil;
+    }
+  }
+  return base;
+}
+
+export function forwardKinematics(angles) {
+  const hip = [98 + angles.shift, 0];
+  const torsoAngle = -90 + angles.torso;
+  const neck = point(hip, torsoAngle, LENGTHS.torso);
+  const head = point(neck, torsoAngle + angles.head, LENGTHS.neck);
+  const perpendicular = torsoAngle + 90;
+  const shoulderCenter = point(hip, torsoAngle, LENGTHS.torso * .88);
+  const bones = { torso: { a: hip, b: neck, angle: torsoAngle },
+    head: { a: neck, b: head, angle: torsoAngle + angles.head } };
+  for (const side of ['front', 'back']) {
+    const front = side === 'front';
+    const shoulder = point(shoulderCenter, perpendicular, front ? 9 : -9);
+    const armAngle = torsoAngle + angles[side + 'Arm'];
+    const elbow = point(shoulder, armAngle, LENGTHS.upperArm);
+    const foreAngle = armAngle + angles[side + 'Elbow'];
+    const wrist = point(elbow, foreAngle, LENGTHS.forearm);
+    const fist = point(wrist, foreAngle, LENGTHS.hand);
+    const pelvis = [hip[0] + (front ? 6 : -6), hip[1]];
+    const thighAngle = 90 + angles[side + 'Thigh'];
+    const knee = point(pelvis, thighAngle, LENGTHS.thigh);
+    const shinAngle = thighAngle + angles[side + 'Knee'];
+    const ankle = point(knee, shinAngle, LENGTHS.shin);
+    const footAngle = shinAngle + angles[side + 'Foot'];
+    const toe = point(ankle, footAngle, LENGTHS.foot);
+    bones[side + 'UpperArm'] = { a: shoulder, b: elbow, angle: armAngle };
+    bones[side + 'Forearm'] = { a: elbow, b: wrist, angle: foreAngle };
+    bones[side + 'Hand'] = { a: wrist, b: fist, angle: foreAngle };
+    bones[side + 'Thigh'] = { a: pelvis, b: knee, angle: thighAngle };
+    bones[side + 'Shin'] = { a: knee, b: ankle, angle: shinAngle };
+    bones[side + 'Foot'] = { a: ankle, b: toe, angle: footAngle };
+  }
+  // Plant the lowest sole on the baseline. Airborne displacement is applied
+  // by the arena transform, so the same skeleton works for jumps.
+  const ground = Math.max(...['frontFoot', 'backFoot'].map(k => bones[k].b[1])) + 5;
+  const dy = 203 - ground;
+  for (const bone of Object.values(bones)) {
+    bone.a = [bone.a[0], bone.a[1] + dy];
+    bone.b = [bone.b[0], bone.b[1] + dy];
+  }
+  return bones;
+}
+
+export const skeletonFor = (fighter, motion = {}) => forwardKinematics(poseAngles(fighter, motion));
+export function activeHitbox(action, progress, bones) {
+  if (!['punch', 'kick'].includes(action) || progress < STRIKE_START || progress > STRIKE_END) return null;
+  const joint = bones[action === 'punch' ? 'frontHand' : 'frontFoot'];
+  return { a: joint.a, b: joint.b, radius: action === 'punch' ? 10 : 12 };
+}
+
+export function worldPoint(p, fighter, role) {
+  const scale = fighterScale(role);
+  return [fighter.x + (p[0] - 100) * scale * (fighter.facing || 1),
+    (fighter.y || 0) + (203 - p[1]) * scale];
+}
+export function worldHitbox(box, fighter, role) {
+  return { a: worldPoint(box.a, fighter, role), b: worldPoint(box.b, fighter, role),
+    radius: box.radius * fighterScale(role) };
+}
+
+const between = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const project = (p, a, b) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], d = dx * dx + dy * dy;
+  return between(a, b, d ? clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / d, 0, 1) : 0);
+};
+// Closest points between two finite segments, including crossing segments.
+export function closestSegments(a, b, c, d) {
+  const u = [b[0] - a[0], b[1] - a[1]], v = [d[0] - c[0], d[1] - c[1]];
+  const cross = (p, q) => p[0] * q[1] - p[1] * q[0];
+  const det = cross(u, v), w = [c[0] - a[0], c[1] - a[1]];
+  if (Math.abs(det) > 1e-8) {
+    const t = cross(w, v) / det, s = cross(w, u) / det;
+    if (t >= 0 && t <= 1 && s >= 0 && s <= 1) {
+      const p = between(a, b, t);
+      return { distance: 0, point: p };
+    }
+  }
+  const candidates = [[a, project(a, c, d)], [b, project(b, c, d)],
+    [project(c, a, b), c], [project(d, a, b), d]];
+  let best = { distance: Infinity, point: c };
+  for (const [p, q] of candidates) {
+    const distance = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (distance < best.distance) best = { distance, point: q };
+  }
+  return best;
+}
+
+// Body capsules use the same joints as the drawn silhouette.
+export function bodyHitboxes(bones, fighter, role) {
+  const torso = bones.torso, scale = fighterScale(role);
+  const mid = between(torso.a, torso.b, .52);
+  const chest = between(torso.a, torso.b, .9);
+  const zones = [
+    [bones.head.a, bones.head.b, 13, 'face'],
+    [mid, chest, 19, 'chest'], [torso.a, mid, 15, 'stomach']
+  ];
+  for (const side of ['front', 'back']) {
+    for (const part of ['Thigh', 'Shin', 'Foot']) {
+      const bone = bones[side + part];
+      zones.push([bone.a, bone.b, part === 'Thigh' ? 12 : 9, 'leg']);
+    }
+  }
+  return zones.map(([a, b, radius, zone]) => ({
+    a: worldPoint(a, fighter, role), b: worldPoint(b, fighter, role), radius: radius * scale, zone
+  }));
+}
+
+export function intersectHitboxes(attack, bodies) {
+  let best = null;
+  for (const body of bodies) {
+    const contact = closestSegments(attack.a, attack.b, body.a, body.b);
+    const separation = contact.distance - body.radius - attack.radius;
+    if (separation <= 0 && (!best || separation < best.separation)) {
+      best = { zone: body.zone, point: contact.point, separation };
+    }
+  }
+  return best;
+}

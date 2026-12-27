@@ -40,6 +40,22 @@ The Blueprint selects the free web-service plan. Free services can sleep during 
 
 The server simulates movement at approximately 30 ticks per second. Players continuously send input and receive state, and the browser interpolates movement for rendering. Rooms live in memory and expire after an hour without activity. Restarting the server clears active rooms. Run one server instance because room state is not shared across instances. Static-only hosting cannot run the room API.
 
+## Fighter skeleton
+
+`public/skeleton.js` is a dependency-free module shared by the browser and server. It defines bone lengths, joint-angle poses, interpolation, forward kinematics and capsule hitboxes. Angles are in degrees, with child angles relative to the parent. Local coordinates use SVG's downward Y axis.
+
+```js
+import { skeletonFor, activeHitbox } from './public/skeleton.js';
+
+const progress = Math.max(0, Math.min(1, elapsedMs / moveDurationMs));
+const bones = skeletonFor({ action: 'kick', crouch: false, y: 0 }, {
+  progress, walkWeight: 0, gait: 0, breath: 0
+});
+const hitbox = activeHitbox('kick', progress, bones); // null outside strike frames
+```
+
+The renderer in `public/fighter-rig.js` draws each bone as an SVG silhouette. `public/motion.js` supplies smoothed movement and timing. The server converts the hand or foot capsule to arena coordinates and checks it against the opponent's body capsules during the strike window. Small swept steps help prevent fast strikes from skipping a contact between ticks.
+
 ## Verification
 
 ```sh
