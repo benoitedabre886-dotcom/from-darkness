@@ -97,7 +97,11 @@ test('silhouette rendering creates and transforms every joint for both fighters'
       const bones = renderFighterRig(rig, { action: 'kick' }, { progress: .5 });
       assert.equal(rig.root.children.length, Object.keys(bones).length + (role === 'hero' ? 1 : 0));
       for (const name of Object.keys(bones)) assert.ok(rig.shapes[name].attrs.transform);
-      assert.equal(rig.shapes.head.children.length, role === 'boss' ? 2 : 4);
+      assert.equal(rig.shapes.head.children.length, role === 'boss' ? 3 : 7);
+      if (role === 'hero') {
+        renderFighterRig(rig, {}, { breath: 1, gait: 1, walkWeight: 1 });
+        assert.ok(rig.ribbons.attrs.transform);
+      }
     }
   } finally { globalThis.document = original; }
 });

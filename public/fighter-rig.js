@@ -29,11 +29,19 @@ export function createFighterRig(role) {
   const root = element('g', { id: role + '-sprite', fill: role === 'hero' ? '#171927' : '#241721',
     stroke: role === 'hero' ? '#49657c' : '#79505a', 'stroke-width': 1.4, 'stroke-linejoin': 'round' });
   const shapes = {};
-  let mantle = null;
+  let mantle = null, ribbons = null;
   if (role === 'hero') {
     mantle = element('g', { fill: '#18243a', stroke: '#4a718d' });
     mantle.append(element('path', {
-      d: 'M53 -14 Q43 -26 21 -26 Q0 -28 -19 -37 L-49 -48 Q-43 -33 -34 -25 L-43 -27 Q-25 -10 -10 0 Q9 14 35 14 L52 12Z'
+      d: 'M53 -14 Q43 -26 21 -26 Q0 -28 -19 -37 L-60 -49 Q-54 -31 -49 -25 L-58 -29 Q-44 -12 -29 0 L-62 20 Q-33 23 -8 14 Q9 14 35 14 L52 12Z'
+    }));
+    mantle.append(element('path', {
+      d: 'M4 -14 Q-23 -19 -62 -29 L-67 15 Q-37 23 2 15Z',
+      fill: '#182c40', stroke: '#3c627d'
+    }));
+    mantle.append(element('path', {
+      d: 'M-59 -25 Q-56 -3 -64 13 M-50 -23 Q-43 -3 -51 17',
+      fill: 'none', stroke: '#365b70', 'stroke-width': 1
     }));
     root.append(mantle);
   }
@@ -51,7 +59,30 @@ export function createFighterRig(role) {
         : part === 'Foot'
         ? 'M-6 -5 Q0 -9 7 -5 L15 -2 Q22 0 23 4 Q20 7 10 7 L-6 7 Q-10 2 -6 -5Z'
         : segment(length, a, b);
-      shapes[side + part] = element('path', { d });
+      if (role === 'boss' && part === 'UpperArm') {
+        const shoulder = element('g');
+        shoulder.append(element('path', { d }));
+        shoulder.append(element('path', {
+          d: 'M-7 -12 L-3 -27 3 -16 10 -24 13 -13 23 -17 22 -7 Q15 9 0 13 L-8 5Z',
+          fill: '#36212c', stroke: '#99505c'
+        }));
+        shoulder.append(element('path', { d: 'M0 -11 L7 -6 5 0 14 4',
+          fill: 'none', stroke: '#dc4356', 'stroke-width': 1.5 }));
+        shapes[side + part] = shoulder;
+      } else if (role === 'hero' && ['UpperArm', 'Forearm'].includes(part)) {
+        const armor = element('g');
+        armor.append(element('path', { d }));
+        if (part === 'UpperArm') {
+          armor.append(element('path', { d: 'M-5 -11 Q8 -15 18 -9 L22 8 Q9 13 -4 10Z',
+            fill: '#613d38', stroke: '#a66a50' }));
+          armor.append(element('path', { d: 'M1 -10 L5 -11 8 10 4 11Z M12 -10 L16 -8 19 8 15 10Z',
+            fill: '#362c30', stroke: '#815a46', 'stroke-width': 1 }));
+        } else {
+          armor.append(element('path', { d: 'M6 -8 Q15 -9 23 -6 L23 6 Q13 9 6 8Z',
+            fill: '#203d4e', stroke: '#47758b' }));
+        }
+        shapes[side + part] = armor;
+      } else shapes[side + part] = element('path', { d });
     }
   }
   if (role === 'boss') {
@@ -60,34 +91,49 @@ export function createFighterRig(role) {
     torso.append(element('path', {
       d: 'M-7 -16 Q5 -19 12 -20 L17 -31 20 -20 28 -22 34 -39 38 -24 45 -25 51 -42 55 -24 Q64 -12 57 2 Q60 17 50 27 Q36 26 22 16 Q7 20 -7 16 Q-15 0 -7 -16Z'
     }));
+    torso.append(element('path', { d: 'M5 -17 L14 -23 20 -19 29 -26 35 -22 44 -30 48 -26',
+      fill: 'none', stroke: '#9a3042', 'stroke-width': 2 }));
     shapes.torso = torso;
   } else {
     const torso = element('g');
     torso.append(element('path', { d: 'M-6 -15 Q11 -15 24 -13 Q40 -22 51 -23 Q60 -11 55 0 Q60 11 51 23 Q38 22 24 13 Q9 15 -6 15 Q-13 0 -6 -15Z' }));
     torso.append(element('path', { d: 'M4 -15 Q7 0 4 15 L10 15 Q13 0 10 -15Z',
       fill: '#315977', stroke: '#609bbb', 'stroke-width': 1 }));
+    torso.append(element('path', { d: 'M17 -9 L30 -12 43 -6 48 0 38 8 26 10 17 4Z',
+      fill: '#1d4050', stroke: '#32798a' }));
+    torso.append(element('path', { d: 'M21 -5 L30 -7 38 -2 31 3 22 2 M26 -2 L31 -4 34 -1',
+      fill: 'none', stroke: '#47b3bb', 'stroke-width': 1.2 }));
     shapes.torso = torso;
   }
   const head = element('g');
-  head.append(element('path', { d: role === 'boss'
-    ? 'M-17 -8 L-12 -15 Q-3 -17 6 -12 L24 -22 17 -9 29 -13 15 1 Q17 9 9 13 L5 18 0 14 -5 17 -10 10 -16 7Z'
-    : 'M-13 -5 Q-11 -11 0 -11 Q12 -10 15 -2 Q16 4 9 8 L4 9 1 14 -3 9 -8 9 Q-13 5 -13 -5Z' }));
   if (role === 'boss') {
+    head.append(element('path', { d: 'M-17 -8 L-12 -15 Q-3 -17 6 -12 L24 -22 17 -9 29 -13 15 1 Q17 9 9 13 L5 18 0 14 -5 17 -10 10 -16 7Z' }));
     head.append(element('path', { d: 'M8 8 L2 11 6 6Z', fill: '#ff4356', stroke: 'none' }));
+    head.append(element('path', { d: 'M-7 11 L-3 17 0 11 4 16 7 10', fill: 'none', stroke: '#ad4352' }));
   } else {
-    // A pointed hood and brim stay attached to the head joint.
-    head.append(element('path', { d: 'M8 -11 Q17 -12 24 -18 L35 -23 Q31 -13 27 -5 Q24 3 12 9 L8 10Z',
-      fill: '#1c2942', stroke: '#527f9e' }));
-    head.append(element('path', { d: 'M6 -23 Q9 -8 10 4 L7 22 Q4 13 5 1 Q4 -12 6 -23Z',
-      fill: '#243954', stroke: '#6398b8' }));
-    head.append(element('path', { d: 'M5 8 L1 11 4 7Z', fill: '#65d7ff', stroke: 'none' }));
+    ribbons = element('g', { fill: '#ad5036', stroke: '#d77a50', 'stroke-width': 1 });
+    ribbons.append(element('path', { d: 'M9 -9 Q7 -23 15 -36 L21 -49 Q10 -46 4 -36 Q-1 -24 3 -10Z' }));
+    ribbons.append(element('path', { d: 'M5 -10 Q0 -26 -8 -35 L-12 -47 Q-16 -35 -10 -27 L-2 -9Z' }));
+    head.append(ribbons);
+    head.append(element('path', { d: 'M-14 -8 Q-13 -15 0 -14 L12 -9 13 5 8 12 -3 14 -12 7Z',
+      fill: '#222a34', stroke: '#65717a' }));
+    head.append(element('path', { d: 'M8 5 L10 10 4 16 -7 13 -15 6 -9 0Z',
+      fill: '#23596a', stroke: '#397f90' }));
+    head.append(element('path', { d: 'M4 9 L0 13 -3 11Z', fill: '#66e7ff', stroke: 'none' }));
+    // A broad, slanted conical hat, with a warm band beneath the crown.
+    head.append(element('path', { d: 'M8 -19 Q16 -12 25 -4 Q27 0 22 7 L8 17 5 -17Z',
+      fill: '#272332', stroke: '#665467' }));
+    head.append(element('path', { d: 'M10 -20 Q8 -2 12 11 L9 15 Q5 -1 7 -18Z',
+      fill: '#b65c3e', stroke: '#d37a50' }));
+    head.append(element('path', { d: 'M6 -29 Q10 -13 10 3 L5 27 Q2 18 3 3 Q1 -14 6 -29Z',
+      fill: '#1c2735', stroke: '#547387' }));
   }
   shapes.head = head;
   for (const name of ['backThigh', 'backShin', 'backFoot', 'backUpperArm', 'backForearm', 'backHand',
     'frontThigh', 'frontShin', 'frontFoot', 'torso', 'frontUpperArm', 'frontForearm', 'frontHand', 'head']) {
     root.append(shapes[name]);
   }
-  return { root, shapes, role, mantle };
+  return { root, shapes, role, mantle, ribbons };
 }
 
 export function renderFighterRig(rig, fighter, motion) {
@@ -102,6 +148,10 @@ export function renderFighterRig(rig, fighter, motion) {
         hand._open = open;
       }
     }
+  }
+  if (rig.ribbons) {
+    const flutter = (motion.breath || 0) * 4 + Math.sin(motion.gait || 0) * (motion.walkWeight || 0) * 7;
+    transform(rig.ribbons, 'rotate(' + fmt(flutter) + ' 4 -10)');
   }
   for (const [name, bone] of Object.entries(bones)) {
     if (name === 'head') {
