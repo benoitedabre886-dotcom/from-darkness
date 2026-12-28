@@ -1,6 +1,6 @@
 import { randomInt, randomBytes } from 'node:crypto';
 import { skeletonFor, activeHitbox, worldHitbox, bodyHitboxes, intersectHitboxes,
-  STRIKE_START, STRIKE_END } from './public/skeleton.js';
+  STRIKE_START, STRIKE_END, landingWeight } from './public/skeleton.js';
 
 export const MOVES = {
   punch: { min: 5, max: 15, duration: 400, range: 105 },
@@ -21,7 +21,7 @@ const ROLES = ['hero', 'boss'];
 function combatSkeleton(fighter, now, role) {
   const duration = MOVES[fighter.action]?.duration || (fighter.actionEnd - fighter.actionStart);
   const progress = fighter.action && duration > 0 ? (now - fighter.actionStart) / duration : 0;
-  return { progress, bones: skeletonFor(fighter, { progress, role }) };
+  return { progress, bones: skeletonFor(fighter, { progress, role, landing: landingWeight(fighter.landedAt, now) }) };
 }
 
 function fighter(x) {
@@ -129,9 +129,13 @@ export function advanceRoom(room, dtMs, now = Date.now()) {
     const speed = f.crouch && f.y === 0 ? SPEED * .45 : SPEED;
     if (now >= f.castUntil) f.x = Math.max(85, Math.min(715, f.x + f.axis * speed * dt));
     if (f.y > 0 || f.vy > 0) {
+      const airborne = f.y > 0;
       f.vy -= 1050 * dt;
       f.y = Math.max(0, f.y + f.vy * dt);
-      if (f.y === 0) f.vy = 0;
+      if (f.y === 0) {
+        f.vy = 0;
+        if (airborne) f.landedAt = now;
+      }
     }
   }
   const { hero, boss } = room.fighters;

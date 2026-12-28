@@ -7,6 +7,11 @@ export const LENGTHS = Object.freeze({
 export const STRIKE_START = .38;
 export const STRIKE_END = .62;
 export const fighterScale = role => role === 'boss' ? 1.15 : 1.05;
+export function landingWeight(landedAt, now) {
+  if (!landedAt || now < landedAt || now - landedAt >= 180) return 0;
+  const t = (now - landedAt) / 180;
+  return Math.sin(Math.PI * Math.pow(t, .55)) * (1 - t);
+}
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = t => t * t * (3 - 2 * t);
 export const lerpAngle = (a, b, t) => a + ((((b - a) % 360) + 540) % 360 - 180) * t;
@@ -41,20 +46,28 @@ const WALK = [[0, STEP], [.25, PASS], [.5, {
 const TRACKS = {
   punch: [
     [0, IDLE],
-    [.22, pose({ shift: -5, torso: -5, head: 5, frontArm: 135, frontElbow: -115 })],
+    [.10, pose({ shift: -2, torso: 4, head: -4, frontArm: 138, frontElbow: -115 })],
+    [.22, pose({ shift: -5, torso: -5, head: 5, frontArm: 135, frontElbow: -115,
+      backArm: 125, backElbow: -120 })],
     [.45, pose({ shift: 9, torso: 15, head: -10, frontArm: 60, frontElbow: 8,
       backArm: 155, backElbow: -115, frontThigh: -25, backThigh: 25 })],
-    [.62, pose({ shift: 9, torso: 15, head: -10, frontArm: 60, frontElbow: 8,
-      backArm: 155, backElbow: -115, frontThigh: -25, backThigh: 25 })],
+    [.53, pose({ shift: 10, torso: 17, head: -12, frontArm: 59, frontElbow: 5,
+      backArm: 157, backElbow: -116, frontThigh: -25, backThigh: 25 })],
+    [.68, pose({ shift: 6, torso: 12, head: -8, frontArm: 89, frontElbow: -38,
+      backArm: 148, backElbow: -118, frontThigh: -35, backThigh: 34 })],
     [1, IDLE]
   ],
   kick: [
     [0, IDLE],
     [.22, pose({ shift: -7, torso: -9, head: 5, frontThigh: -75, frontKnee: 110, frontFoot: -125 })],
+    [.34, pose({ shift: -11, torso: -19, head: 11, frontThigh: -132, frontKnee: 46,
+      frontFoot: 30, frontArm: 130, backArm: 150 })],
     [.45, pose({ shift: -12, torso: -24, head: 14, frontThigh: -150, frontKnee: 10,
       frontFoot: 50, frontArm: 130, backArm: 150 })],
-    [.62, pose({ shift: -12, torso: -24, head: 14, frontThigh: -150, frontKnee: 10,
+    [.55, pose({ shift: -13, torso: -26, head: 16, frontThigh: -152, frontKnee: 12,
       frontFoot: 50, frontArm: 130, backArm: 150 })],
+    [.67, pose({ shift: -10, torso: -20, head: 12, frontThigh: -133, frontKnee: 38,
+      frontFoot: 25, frontArm: 130, backArm: 150 })],
     [.8, pose({ shift: -5, torso: -8, frontThigh: -70, frontKnee: 105, frontFoot: -125 })],
     [1, IDLE]
   ],
@@ -85,7 +98,21 @@ export function sampleAngles(track, progress) {
   const t = clamp(progress, 0, 1);
   for (let i = 1; i < track.length; i++) {
     const [end, b] = track[i], [start, a] = track[i - 1];
-    if (t <= end) return mix(a, b, smooth((t - start) / (end - start)));
+    if (t > end) continue;
+    const u = clamp((t - start) / (end - start), 0, 1);
+    // Monotone cubic tangents carry velocity through intermediate keys
+    // without overshooting joint limits or the authored contact pose.
+    return Object.fromEntries(Object.keys(a).map(key => {
+      const value = (from, to) => key === 'shift' ? to : lerpAngle(from, to, 1);
+      const av = a[key], bv = value(av, b[key]), slope = (bv - av) / (end - start);
+      const tangent = (left, right) => left * right <= 0 ? 0 : 2 * left * right / (left + right);
+      const prev = i > 1 ? track[i - 2] : null, next = i + 1 < track.length ? track[i + 1] : null;
+      const m0 = prev ? tangent((av - value(av, prev[1][key])) / (start - prev[0]), slope) : 0;
+      const m1 = next ? tangent(slope, (value(bv, next[1][key]) - bv) / (next[0] - end)) : 0;
+      const v = (2*u**3 - 3*u*u + 1)*av + (u**3 - 2*u*u + u)*(end-start)*m0 +
+        (-2*u**3 + 3*u*u)*bv + (u**3 - u*u)*(end-start)*m1;
+      return [key, v];
+    }));
   }
   return { ...track.at(-1)[1] };
 }
@@ -118,6 +145,8 @@ export function poseAngles(fighter = {}, motion = {}) {
   if (walk) {
     const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
     base = mix(base, sampleWalk(cycle), walk * (1 - crouch));
+    base.head -= Math.sin(phase * 2) * 2.5 * walk;
+    base.torso += Math.sin(phase * 2) * 1.8 * walk;
   }
   base.torso += (motion.breath || 0) * 1.2;
   base = mix(base, GUARD, clamp(motion.guard || 0, 0, 1) * (1 - crouch * .5));
@@ -136,9 +165,18 @@ export function poseAngles(fighter = {}, motion = {}) {
     base = mix(base, actionPose, weight);
   }
   if (fighter.y > 0 && !fighter.action) {
-    const air = clamp(fighter.y / 35, 0, 1);
-    base.frontKnee += 22 * air;
-    base.backKnee += 28 * air;
+    const air = smooth(clamp(fighter.y / 35, 0, 1));
+    const rise = clamp((fighter.vy || 0) / 495, -1, 1);
+    base.frontKnee += (22 + 8 * rise) * air;
+    base.backKnee += (28 - 8 * rise) * air;
+    base.torso += (4 + 4 * rise) * air;
+    base.head -= (3 + 3 * rise) * air;
+  }
+  if (!fighter.action && !fighter.y && motion.landing) {
+    const land = motion.landing;
+    base = mix(base, { ...base, torso: base.torso + 9, head: base.head - 5,
+      frontThigh: base.frontThigh - 13, frontKnee: base.frontKnee + 25,
+      backThigh: base.backThigh - 12, backKnee: base.backKnee + 25 }, land * .8);
   }
   const reaction = motion.reaction;
   if (reaction && reaction.age >= 0) {

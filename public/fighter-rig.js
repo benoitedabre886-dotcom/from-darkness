@@ -139,7 +139,10 @@ export function createFighterRig(role) {
 export function renderFighterRig(rig, fighter, motion) {
   const bones = skeletonFor(fighter, { ...motion, role: rig.role });
   if (rig.mantle) {
-    transform(rig.mantle, boneTransform(bones.torso));
+    const sway = (motion.breath || 0) * 1.5 +
+      Math.sin(motion.gait || 0) * (motion.walkWeight || 0) * 3 +
+      (fighter.action && !motion.reduced ? Math.sin(Math.PI * (motion.progress || 0)) * 3 : 0);
+    transform(rig.mantle, boneTransform(bones.torso) + ' rotate(' + fmt(sway) + ' 48 -10)');
     for (const side of ['front', 'back']) {
       const hand = rig.shapes[side + 'Hand'];
       const open = fighter.action !== 'punch';
@@ -150,7 +153,8 @@ export function renderFighterRig(rig, fighter, motion) {
     }
   }
   if (rig.ribbons) {
-    const flutter = (motion.breath || 0) * 4 + Math.sin(motion.gait || 0) * (motion.walkWeight || 0) * 7;
+    const flutter = (motion.breath || 0) * 4 + Math.sin(motion.gait || 0) * (motion.walkWeight || 0) * 7 +
+      (fighter.action && !motion.reduced ? Math.sin((motion.progress || 0) * Math.PI * 2) * 6 : 0);
     transform(rig.ribbons, 'rotate(' + fmt(flutter) + ' 4 -10)');
   }
   for (const [name, bone] of Object.entries(bones)) {

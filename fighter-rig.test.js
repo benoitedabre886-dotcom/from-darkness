@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LENGTHS, IDLE, lerpAngle, sampleAngles, poseAngles, forwardKinematics,
   skeletonFor, activeHitbox, worldPoint, worldHitbox, bodyHitboxes, intersectHitboxes,
-  closestSegments, STRIKE_START, STRIKE_END } from './public/skeleton.js';
+  closestSegments, STRIKE_START, STRIKE_END, landingWeight } from './public/skeleton.js';
 import { createFighterRig, renderFighterRig, strikeTip } from './public/fighter-rig.js';
 
 test('forward kinematics preserves every bone length', () => {
@@ -26,6 +26,22 @@ test('angle interpolation takes the short path and reaches authored poses', () =
   assert.equal(sampleAngles(track, .5).torso, (IDLE.torso + 26) / 2);
   assert.equal(sampleAngles(track, .5).shift, 5);
   assert.deepEqual(sampleAngles(track, 1), track[1][1]);
+});
+
+test('keyframes carry velocity through intermediate poses without overshoot', () => {
+  const track = [[0, IDLE], [.3, { ...IDLE, shift: 5 }], [1, { ...IDLE, shift: 10 }]];
+  const at = t => sampleAngles(track, t).shift;
+  assert.ok(at(.3) - at(.299) > .001);
+  assert.ok(at(.301) - at(.3) > .001);
+  for (let i = 0; i <= 100; i++) assert.ok(at(i / 100) >= 0 && at(i / 100) <= 10);
+});
+
+test('landing briefly compresses the stance and settles', () => {
+  const weight = landingWeight(1000, 1040);
+  assert.ok(weight > 0);
+  assert.equal(landingWeight(1000, 1180), 0);
+  assert.equal(landingWeight(1000, 990), 0);
+  assert.ok(poseAngles({}, { landing: weight }).frontKnee > poseAngles({}, {}).frontKnee);
 });
 
 test('idle, walking, crouching, high kicks and punches have distinct poses', () => {

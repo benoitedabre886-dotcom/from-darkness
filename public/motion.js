@@ -1,4 +1,5 @@
 // Rendering helpers. Simulation remains on the server.
+import { landingWeight } from './skeleton.js';
 export const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 export const blend = (a, b, t) => a + (b - a) * t;
 export const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -103,6 +104,7 @@ export function updateRig(rig, fighter, now, dt, reduced = false, position = nul
     strike: attackEnvelope(progress),
     walk: reduced ? 0 : Math.sin(rig.gait) * 13 * rig.walk,
     breath: reduced ? 0 : Math.sin(rig.breath),
+    reduced, landing: reduced ? 0 : landingWeight(fighter.landedAt, now),
     crouch: rig.crouch, guard: rig.guard, gait: rig.gait, travel: rig.travel, walkWeight: reduced ? 0 : rig.walk,
     progress: clamp(progress, 0, 1)
   };
