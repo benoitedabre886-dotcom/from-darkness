@@ -87,8 +87,8 @@ export function createFighterRig(role) {
       } else if (role === 'boss' && part === 'Foot') {
         const foot = element('g');
         foot.append(element('path', { d, fill: '#38212b', stroke: '#96515a' }));
-        foot.append(element('path', { d: 'M13 -7 L23 -10 20 -4 13 -2Z M17 -2 L27 0 20 3 14 2Z M14 4 L25 8 17 9 10 7Z',
-          fill: '#71404a', stroke: '#ac6268', 'stroke-width': 1 }));
+        foot.append(element('path', { d: 'M12 -8 Q23 -15 33 -8 Q24 -8 19 -3 L12 -2Z M17 -2 Q31 -4 37 3 Q28 0 20 5 L14 2Z M13 4 Q24 3 32 12 Q23 8 17 10 L10 7Z',
+          fill: '#806e64', stroke: '#ad8274', 'stroke-width': 1 }));
         foot.append(element('path', { d: 'M-5 -5 Q2 -8 9 -4 M-4 1 Q3 -2 9 1',
           fill: 'none', stroke: '#a23e4b', 'stroke-width': 1.3 }));
         shapes[side + part] = foot;
@@ -178,9 +178,10 @@ export function renderFighterRig(rig, fighter, motion) {
     transform(rig.mantle, boneTransform(bones.torso) + ' rotate(' + fmt(sway) + ' 48 -10)');
     for (const side of ['front', 'back']) {
       const hand = rig.shapes[side + 'Hand'];
-      const open = fighter.action !== 'punch';
+      const open = fighter.action === 'destructive' || Boolean(motion.guard > .5);
       if (hand._open !== open) {
-        hand.setAttribute('d', open ? OPEN_HAND : segment(LENGTHS.hand, 7, 6));
+        hand.setAttribute('d', open ? OPEN_HAND :
+          'M-5 -5 Q0 -9 5 -8 L10 -8 Q14 -8 15 -4 L15 3 Q14 8 9 8 L2 7 -5 4Z M3 0 Q7 -3 11 -1');
         hand._open = open;
       }
     }

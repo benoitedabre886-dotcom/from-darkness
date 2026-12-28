@@ -159,7 +159,7 @@ test('kicks and crouched punches report contact on the torso', () => {
 });
 
 test('jumping kicks react at the actual contact height and can pass above a target', () => {
-  for (const [height, zone] of [[0, 'chest'], [30, 'face'], [60, 'face'], [105, null]]) {
+  for (const [height, zone] of [[0, 'chest'], [30, 'chest'], [45, 'face'], [60, 'face'], [105, null]]) {
     const { room, hero } = pair();
     room.fighters.hero.x = 350;
     room.fighters.hero.y = height;

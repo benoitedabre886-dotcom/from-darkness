@@ -29,6 +29,9 @@ const pose = changes => ({ ...IDLE, ...changes });
 const HERO_READY = pose({ torso: 3, head: -3, frontArm: 145, frontElbow: -100,
   backArm: 110, backElbow: -125, frontThigh: -65, frontKnee: 78,
   frontFoot: -103, backThigh: 62, backKnee: -74, backFoot: -78 });
+const BOSS_READY = pose({ torso: 2, head: -2, frontArm: 125, frontElbow: -105,
+  backArm: 135, backElbow: -125, frontThigh: -34, frontKnee: 40,
+  frontFoot: -96, backThigh: 34, backKnee: -40, backFoot: -84 });
 const CROUCH = pose({ torso: 15, head: -10, frontThigh: -48, frontKnee: 100,
   frontFoot: -142, backThigh: -30, backKnee: 110, backFoot: -170 });
 const GUARD = pose({ torso: -5, head: 8, frontArm: 130, frontElbow: -135,
@@ -140,7 +143,7 @@ const point = (p, angle, length) => {
 
 export function poseAngles(fighter = {}, motion = {}) {
   const crouch = clamp(motion.crouch ?? Number(Boolean(fighter.crouch && !fighter.y)), 0, 1);
-  let base = mix(motion.role === 'hero' ? HERO_READY : IDLE, CROUCH, crouch);
+  let base = mix(motion.role === 'hero' ? HERO_READY : motion.role === 'boss' ? BOSS_READY : IDLE, CROUCH, crouch);
   const walk = clamp(motion.walkWeight || 0, 0, 1), phase = motion.gait || 0;
   if (walk) {
     const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
@@ -255,7 +258,7 @@ export function forwardKinematics(angles) {
 function plantWalkingFeet(bones, fighter, motion) {
   const weight = clamp(motion.walkWeight || 0, 0, 1);
   if (!weight || fighter.y > 0 || fighter.action || motion.crouch > .15) return bones;
-  const ready = forwardKinematics(motion.role === 'hero' ? HERO_READY : IDLE);
+  const ready = forwardKinematics(motion.role === 'hero' ? HERO_READY : motion.role === 'boss' ? BOSS_READY : IDLE);
   const phase = ((motion.gait || 0) / (2 * Math.PI) % 1 + 1) % 1;
   const stride = 70 / .62, stance = .62;
   const targets = [];

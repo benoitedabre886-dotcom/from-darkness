@@ -13,6 +13,24 @@ const angular = new THREE.IcosahedronGeometry(1, 1);
 const faceted = new THREE.DodecahedronGeometry(1, 0);
 const hatCone = new THREE.ConeGeometry(1, 1, 8);
 const hatBrim = new THREE.CylinderGeometry(1, 1, 1, 8);
+const talonGeometry = new THREE.CylinderGeometry(.012, 1, 1, 10, 8);
+{
+  const positions = talonGeometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const t = positions.getY(i) + .5;
+    positions.setX(i, positions.getX(i) + 1.8 * t * t);
+  }
+  talonGeometry.computeVertexNormals();
+}
+function placeTalon(object, base, direction, length, radius) {
+  const axis = direction.clone().normalize();
+  const bend = vec(0, -1, 0).addScaledVector(axis, axis.y).normalize();
+  if (bend.lengthSq() < .01) bend.set(1, 0, 0).addScaledVector(axis, -axis.x).normalize();
+  const side = bend.clone().cross(axis).normalize();
+  object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(bend, axis, side));
+  object.position.copy(base).addScaledVector(axis, length / 2);
+  object.scale.set(radius, length, radius);
+}
 
 // A small repeating weave adds close-up texture without external image assets.
 function wovenTexture() {
@@ -65,9 +83,6 @@ function align(object, a, b, width, depth = width) {
   object.quaternion.setFromUnitVectors(Y, direction.normalize());
   object.scale.set(width, Math.max(.001, length), depth);
 }
-function placeCone(object, base, tip, radius) {
-  align(object, base, tip, radius);
-}
 
 // The original Temple of Dusk artwork stays on the arena element behind
 // the transparent 3D canvas, so both renderers share exactly the same scenery.
@@ -117,6 +132,7 @@ function makeFighter(role) {
     glow: material(boss ? 0xff384e : 0x46dfff, .2, .28,
       { emissive: boss ? 0xff183a : 0x16bfff, emissiveIntensity: 1.8 }),
     etch: material(0x36e5ed, .25, .32, { emissive: 0x0ab7c8, emissiveIntensity: boss ? .55 : 1.15 }),
+    horn: material(0x806e64, .30, .38, { flatShading: true }),
     cloth: material(boss ? 0x38292e : 0x263b40, .06, .78,
       { side: THREE.DoubleSide, map: weave, bumpMap: weave, bumpScale: .006 })
   };
@@ -160,18 +176,20 @@ function makeFighter(role) {
       ['Hand', .085, mats.body], ['Thigh', boss ? .19 : .145, mats.body],
       ['Shin', boss ? .15 : .11, boss ? mats.body : mats.armor], ['Foot', .10, boss ? mats.body : mats.dark]
     ]) {
-      const bone = mesh(root, part === 'Foot' ? faceted : taper, mat);
+      const bone = mesh(root, part === 'Foot' || part === 'Hand' ? faceted : taper, mat);
       const joint = mesh(root, sphere, mat);
       limbs[side + part] = { bone, joint, radius };
     }
     const shoulder = mesh(root, faceted, mats.armor, boss ? [.22, .20, .22] : [.16, .13, .18]);
     limbs[side + 'UpperArm'].cap = shoulder;
     if (boss) {
-      limbs[side + 'Foot'].claws = [-1, 0, 1].map(() =>
-        mesh(root, hatCone, mats.trim, [.04, .18, .04]));
+      for (const part of ['Foot', 'Hand']) {
+        limbs[side + part].claws = [-1, 0, 1].map(() => mesh(root, talonGeometry, mats.horn));
+      }
     } else {
       const guard = mesh(root, taper, mats.armor);
       limbs[side + 'Shin'].guard = guard;
+      limbs[side + 'Hand'].knuckles = Array.from({ length: 4 }, () => mesh(root, faceted, mats.body));
     }
   }
   const aura = new THREE.PointLight(boss ? 0xff2747 : 0x32cfff, 0, 3);
@@ -272,11 +290,17 @@ export function createArena3D(canvas) {
             limb.radius * scale * 1.08, limb.radius * scale * 1.08);
           if (limb.claws) {
             limb.claws.forEach((claw, i) => {
-              const base = b.clone().add(vec(-(f.facing || 1) * Math.abs(i - 1) * .035, 0, (i - 1) * .055 * scale));
-              const tip = base.clone().add(vec((f.facing || 1) * .13 * scale, -.035 * scale, 0));
-              placeCone(claw, base, tip, .035 * scale);
+              const hand = name.endsWith('Hand');
+              const base = b.clone().add(vec(-(f.facing || 1) * Math.abs(i - 1) * .035,
+                0, (i - 1) * .075 * scale));
+              const direction = hand ? b.clone().sub(a).normalize() : vec(f.facing || 1, -.12, 0);
+              placeTalon(claw, base, direction, (hand ? .16 : .24) * scale, (hand ? .034 : .05) * scale);
             });
           }
+          if (limb.knuckles) limb.knuckles.forEach((knuckle, i) => {
+            knuckle.position.copy(b).add(vec(0, 0, (i - 1.5) * .037 * scale));
+            knuckle.scale.set(.042 * scale, .047 * scale, .028 * scale);
+          });
         }
         const seconds = Math.min(.05, Math.max(0, dt / 1000));
         if (rig.clothX !== null && seconds > 0 && !motion.reduced) {

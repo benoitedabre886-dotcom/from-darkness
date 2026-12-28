@@ -89,6 +89,13 @@ test('Hero ready stance uses a lower palm and a wider base', () => {
   assert.ok(hero.frontFoot.b[0] - hero.backFoot.b[0] > boss.frontFoot.b[0] - boss.backFoot.b[0]);
 });
 
+test('Boss stands upright on a moderately wide base', () => {
+  const boss = skeletonFor({}, { role: 'boss' }), crouch = skeletonFor({ crouch: true }, { role: 'boss' });
+  const width = boss.frontFoot.b[0] - boss.backFoot.b[0];
+  assert.ok(width > 35 && width < 70);
+  assert.ok(boss.torso.a[1] < crouch.torso.a[1] - 10);
+});
+
 test('hitboxes follow the striking joint and only exist during strike frames', () => {
   for (const action of ['punch', 'kick']) {
     const fighter = { action }, bones = skeletonFor(fighter, { progress: .5 });
