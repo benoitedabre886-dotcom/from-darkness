@@ -182,17 +182,26 @@ export function poseAngles(fighter = {}, motion = {}) {
   if (reaction && reaction.age >= 0) {
     const duration = reaction.zone === 'stomach' ? 480 : 380;
     const t = clamp(reaction.age / duration, 0, 1);
-    const recoil = Math.sin(Math.PI * Math.pow(t, .6)) * (1 - t);
+    // Quick impact, a short overshoot, then a slower return to guard.
+    const recoil = Math.sin(Math.PI * Math.pow(t, .48)) * (1 - t);
     const sign = reaction.direction || -1;
     if (reaction.zone === 'leg') {
       base.frontKnee += 22 * recoil;
-      base.torso -= 7 * sign * recoil;
+      base.backKnee -= 12 * recoil;
+      base.torso += 9 * sign * recoil;
+      base.frontArm -= 8 * recoil;
     } else if (reaction.zone === 'stomach') {
       base.torso += 23 * recoil;
-      base.head += 6 * recoil;
+      base.head -= 8 * recoil;
+      base.frontArm += 12 * recoil;
+      base.backArm += 10 * recoil;
+      base.frontKnee += 9 * recoil;
     } else {
       base.torso += sign * (reaction.zone === 'chest' ? 22 : 12) * recoil;
       base.head += sign * (reaction.zone === 'face' ? 30 : 9) * recoil;
+      base.frontArm -= sign * 9 * recoil;
+      base.backArm += sign * 6 * recoil;
+      base.backKnee -= 8 * recoil;
     }
   }
   return base;
@@ -240,7 +249,63 @@ export function forwardKinematics(angles) {
   return bones;
 }
 
-export const skeletonFor = (fighter, motion = {}) => forwardKinematics(poseAngles(fighter, motion));
+// During a step, keep the supporting sole moving backwards in local space
+// at the same rate the fighter travels forwards. The other foot lifts and
+// returns through a smooth arc. Solve the knee from the ankle target.
+function plantWalkingFeet(bones, fighter, motion) {
+  const weight = clamp(motion.walkWeight || 0, 0, 1);
+  if (!weight || fighter.y > 0 || fighter.action || motion.crouch > .15) return bones;
+  const ready = forwardKinematics(motion.role === 'hero' ? HERO_READY : IDLE);
+  const phase = ((motion.gait || 0) / (2 * Math.PI) % 1 + 1) % 1;
+  const stride = 70 / .62, stance = .62;
+  const targets = [];
+  let drop = 0;
+  for (const [side, offset] of [['front', 0], ['back', .5]]) {
+    const t = (phase + offset) % 1;
+    const swing = clamp((t - stance) / (1 - stance), 0, 1);
+    const travel = t < stance ? stride * (stance / 2 - t) :
+      stride * stance * (smooth(swing) - .5);
+    const lift = Math.sin(Math.PI * swing) * 15;
+    const shin = bones[side + 'Shin'], foot = bones[side + 'Foot'];
+    const ankle = ready[side + 'Shin'].b;
+    const originalFootAngle = Math.atan2(foot.b[1] - foot.a[1], foot.b[0] - foot.a[0]);
+    const target = [shin.b[0] + (ankle[0] + travel - shin.b[0]) * weight,
+      shin.b[1] + (198 - lift - shin.b[1]) * weight];
+    const hip = bones[side + 'Thigh'].a;
+    const dx = target[0] - hip[0], reach = LENGTHS.thigh + LENGTHS.shin - .01;
+    drop = Math.max(drop, target[1] - hip[1] - Math.sqrt(Math.max(0, reach * reach - dx * dx)));
+    targets.push({ side, target, swing, originalFootAngle });
+  }
+  if (drop > 0) for (const bone of Object.values(bones)) {
+    bone.a[1] += drop; bone.b[1] += drop;
+  }
+  for (const { side, target, swing, originalFootAngle } of targets) {
+    const thigh = bones[side + 'Thigh'], shin = bones[side + 'Shin'], foot = bones[side + 'Foot'];
+    const dx = target[0] - thigh.a[0], dy = target[1] - thigh.a[1];
+    const distance = Math.max(.001, Math.min(Math.hypot(dx, dy), LENGTHS.thigh + LENGTHS.shin - .001));
+    const direction = Math.atan2(dy, dx);
+    const bend = Math.acos(clamp((LENGTHS.thigh ** 2 + distance ** 2 - LENGTHS.shin ** 2) /
+      (2 * LENGTHS.thigh * distance), -1, 1));
+    const cross = dx * (thigh.b[1] - thigh.a[1]) - dy * (thigh.b[0] - thigh.a[0]);
+    const kneeAngle = direction + (cross >= 0 ? bend : -bend);
+    thigh.b = [thigh.a[0] + Math.cos(kneeAngle) * LENGTHS.thigh,
+      thigh.a[1] + Math.sin(kneeAngle) * LENGTHS.thigh];
+    shin.a = [...thigh.b];
+    shin.b = [thigh.a[0] + Math.cos(direction) * distance, thigh.a[1] + Math.sin(direction) * distance];
+    foot.a = [...shin.b];
+    const footAngle = originalFootAngle * (1 - weight)
+      - Math.sin(Math.PI * swing) * .20 * weight;
+    foot.b = [foot.a[0] + Math.cos(footAngle) * LENGTHS.foot,
+      foot.a[1] + Math.sin(footAngle) * LENGTHS.foot];
+    for (const bone of [thigh, shin, foot])
+      bone.angle = Math.atan2(bone.b[1] - bone.a[1], bone.b[0] - bone.a[0]) * 180 / Math.PI;
+  }
+  return bones;
+}
+
+export function skeletonFor(fighter, motion = {}) {
+  return plantWalkingFeet(forwardKinematics(poseAngles(fighter, motion)), fighter, motion);
+}
 export function activeHitbox(action, progress, bones) {
   if (!['punch', 'kick'].includes(action) || progress < STRIKE_START || progress > STRIKE_END) return null;
   const joint = bones[action === 'punch' ? 'frontHand' : 'frontFoot'];

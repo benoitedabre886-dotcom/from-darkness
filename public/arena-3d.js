@@ -60,13 +60,13 @@ function cloth(parent, mat, columns = 5, rows = 12) {
   object.frustumCulled = false; object.castShadow = false;
   return { object, columns, rows };
 }
-function updateCloth(sheet, shoulder, hip, facing, time, length, depth) {
+function updateCloth(sheet, shoulder, hip, facing, time, length, depth, lag, reduced) {
   const { object, columns, rows } = sheet, positions = object.geometry.attributes.position;
   for (let row = 0; row <= rows; row++) for (let col = 0; col <= columns; col++) {
     const t = row / rows, u = col / columns, i = row * (columns + 1) + col;
     const anchor = shoulder.clone().lerp(hip, t);
     positions.setXYZ(i, anchor.x - facing * (.18 + t * length * .65) +
-      Math.sin(time * 2.4 - t * 3 + u * 2) * t * .09,
+      (reduced ? 0 : Math.sin(time * 2.4 - t * 3 + u * 2) * t * .06) + lag * t * t,
       anchor.y - t * length * .45 + Math.cos(u * Math.PI * 2) * t * .04,
       (u - .5) * (.55 + t * .33) + depth - t * .08);
   }
@@ -136,7 +136,8 @@ function makeFighter(role) {
   });
   const baseColors = Object.values(mats).map(m => ({ m, color: m.color.clone(),
     opacity: m.opacity, transparent: m.transparent, emissive: m.emissive.clone(), intensity: m.emissiveIntensity }));
-  return { root, torso, head, limbs, cloak, aura, particles, baseColors, shadow: 0 };
+  return { root, torso, head, limbs, cloak, aura, particles, baseColors, shadow: 0,
+    clothX: null, clothLag: 0, clothVelocity: 0 };
 }
 
 export function createArena3D(canvas) {
@@ -182,7 +183,7 @@ export function createArena3D(canvas) {
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (!width || !height) return;
     renderer.setSize(width, height, false);
-    // Match the CSS background-size: cover crop of the 800 × 380 artwork.
+    // Match the CSS background-size: cover crop of the 800 Ã— 380 artwork.
     const aspect = width / height, half = Math.min(380 / (2 * UNIT), 800 / (2 * UNIT * aspect));
     camera.left = -half * aspect; camera.right = half * aspect;
     camera.top = half; camera.bottom = -half; camera.updateProjectionMatrix();
@@ -200,9 +201,15 @@ export function createArena3D(canvas) {
         const hip = at(bones.torso.a), neck = at(bones.torso.b), head = at(bones.head.b);
         rig.torso.position.copy(hip).lerp(neck, .5);
         rig.torso.quaternion.setFromUnitVectors(Y, neck.clone().sub(hip).normalize());
+        const twist = (f.facing || 1) * ((motion.strike || 0) * .20 +
+          Math.sin((motion.gait || 0) * 2) * (motion.walkWeight || 0) * .09);
+        rig.torso.rotateY(twist);
         rig.torso.scale.setScalar(scale);
         rig.head.position.copy(head); rig.head.scale.setScalar(scale);
-        rig.head.rotation.z = -(motion.reaction?.zone === 'face' ? .12 : 0) * (f.facing || 1);
+        const faceHit = motion.reaction?.zone === 'face' ? motion.reaction : null;
+        const recoil = faceHit ? Math.sin(Math.PI * Math.pow(Math.min(1, faceHit.age / 380), .48)) *
+          (1 - faceHit.age / 380) : 0;
+        rig.head.rotation.z = recoil * .20 * (faceHit?.direction || 0);
         rig.head.rotation.y = f.facing < 0 ? Math.PI : 0;
         for (const [name, limb] of Object.entries(rig.limbs)) {
           const bone = bones[name], front = name.startsWith('front'), z = front ? .13 : -.13;
@@ -222,8 +229,15 @@ export function createArena3D(canvas) {
             placeCone(limb.claw, b, tip, .055 * scale);
           }
         }
-        updateCloth(rig.cloak, neck, hip, f.facing || 1, motion.reduced ? 0 : now / 1000,
-          role === 'hero' ? 1.1 : .5, -.21 * (f.facing || 1));
+        const seconds = Math.min(.05, Math.max(0, dt / 1000));
+        if (rig.clothX !== null && seconds > 0 && !motion.reduced) {
+          const velocity = Math.max(-8, Math.min(8, (neck.x - rig.clothX) / seconds));
+          rig.clothVelocity += (-55 * rig.clothLag - 13 * rig.clothVelocity - velocity * 9) * seconds;
+          rig.clothLag = Math.max(-.24, Math.min(.24, rig.clothLag + rig.clothVelocity * seconds));
+        } else if (motion.reduced) rig.clothLag = rig.clothVelocity = 0;
+        rig.clothX = neck.x;
+        updateCloth(rig.cloak, neck, hip, f.facing || 1, now / 1000,
+          role === 'hero' ? 1.1 : .5, -.21 * (f.facing || 1), rig.clothLag, motion.reduced);
         rig.cloak.object.visible = role === 'hero';
         const target = f.shadow ? 1 : 0;
         rig.shadow += (target - rig.shadow) * (1 - Math.exp(-Math.max(0, dt) / 130));

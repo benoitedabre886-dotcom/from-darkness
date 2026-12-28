@@ -44,6 +44,24 @@ test('landing briefly compresses the stance and settles', () => {
   assert.ok(poseAngles({}, { landing: weight }).frontKnee > poseAngles({}, {}).frontKnee);
 });
 
+test('walking plants the supporting foot and preserves leg lengths', () => {
+  for (const role of ['hero', 'boss']) {
+    const at = cycle => skeletonFor({}, { role, walkWeight: 1, gait: cycle * Math.PI * 2 });
+    const a = at(.1), b = at(.2);
+    assert.ok(Math.abs(a.frontFoot.b[1] - 198) < .01);
+    assert.ok(Math.abs(b.frontFoot.b[1] - 198) < .01);
+    assert.ok(Math.abs((b.frontFoot.b[0] - a.frontFoot.b[0]) + (70 / .62) * .1) < .01);
+    assert.ok(at(.8).frontFoot.b[1] < 190);
+    for (let i = 0; i < 100; i++) for (const side of ['front', 'back']) {
+      const bones = at(i / 100);
+      for (const [part, length] of [['Thigh', 42], ['Shin', 41], ['Foot', 19]]) {
+        const bone = bones[side + part];
+        assert.ok(Math.abs(Math.hypot(bone.b[0] - bone.a[0], bone.b[1] - bone.a[1]) - length) < 1e-7);
+      }
+    }
+  }
+});
+
 test('idle, walking, crouching, high kicks and punches have distinct poses', () => {
   const idle = poseAngles({}, {});
   assert.notDeepEqual(poseAngles({}, { breath: 1 }), idle);
