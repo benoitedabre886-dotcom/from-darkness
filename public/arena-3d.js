@@ -11,6 +11,17 @@ const cylinder = new THREE.CylinderGeometry(1, 1, 1, 16);
 const cone = new THREE.ConeGeometry(1, 1, 12);
 const angular = new THREE.IcosahedronGeometry(1, 1);
 const faceted = new THREE.DodecahedronGeometry(1, 0);
+// Rounded cross-sections give each limb a muscle contour along its bone.
+function limbVolume(profile) {
+  const geometry = new THREE.LatheGeometry(profile.map(([y, radius]) => new THREE.Vector2(radius, y)), 20);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+const upperArmVolume = limbVolume([[-.5,.69],[-.40,.93],[-.22,1.08],[.02,1.05],[.24,.90],[.42,.73],[.5,.65]]);
+const forearmVolume = limbVolume([[-.5,.73],[-.36,1.03],[-.16,1.10],[.08,.98],[.32,.76],[.5,.65]]);
+const thighVolume = limbVolume([[-.5,.76],[-.36,1.04],[-.13,1.13],[.10,1.04],[.32,.86],[.5,.72]]);
+const shinVolume = limbVolume([[-.5,.72],[-.31,1.02],[-.10,1.07],[.15,.86],[.36,.68],[.5,.64]]);
+const torsoVolume = limbVolume([[-.5,.72],[-.39,.80],[-.20,.79],[.02,.88],[.23,1.03],[.39,1.02],[.5,.62]]);
 const hatCone = new THREE.ConeGeometry(1, 1, 8);
 const hatBrim = new THREE.CylinderGeometry(1, 1, 1, 8);
 const talonGeometry = new THREE.CylinderGeometry(.012, 1, 1, 10, 8);
@@ -126,6 +137,7 @@ function makeFighter(role) {
   const boss = role === 'boss', root = new THREE.Group();
   const mats = {
     body: material(boss ? 0x30272b : 0x22272b, .18, .64, { map: weave }),
+    skin: material(0x986c53, .02, .63),
     armor: material(boss ? 0x49343a : 0x28535a, .48, .40, { flatShading: true }),
     trim: material(boss ? 0x874b3b : 0xb3623d, .40, .45, { flatShading: true }),
     dark: material(0x16191d, .22, .52, { flatShading: true }),
@@ -138,7 +150,7 @@ function makeFighter(role) {
   };
   const cloak = cloth(root, mats.cloth);
   const torso = new THREE.Group(); root.add(torso);
-  mesh(torso, angular, mats.body, [.30, .50, .23]);
+  mesh(torso, boss ? angular : torsoVolume, mats.body, boss ? [.30, .50, .23] : [.30, 1, .23]);
   mesh(torso, faceted, mats.armor, boss ? [.43, .34, .30] : [.34, .31, .25]).position.y = .18;
   for (const z of [-1, 1]) {
     const plate = mesh(torso, chestPlate, mats.armor); plate.position.z = z * .20;
@@ -156,7 +168,12 @@ function makeFighter(role) {
     spike.position.set(-.29, -.12 + i * .19, -.10); spike.rotation.z = 1.1;
   }
   const head = new THREE.Group(); root.add(head);
-  mesh(head, faceted, mats.body, boss ? [.26, .30, .24] : [.21, .25, .20]);
+  if (!boss) {
+    const neck = mesh(head, cylinder, mats.skin, [.105, .26, .105]);
+    neck.position.y = -.20;
+  }
+  mesh(head, boss ? faceted : sphere, boss ? mats.body : mats.skin,
+    boss ? [.26, .30, .24] : [.21, .25, .20]);
   mesh(head, faceted, mats.armor, [.13, .18, .19]).position.set(.13, -.04, 0);
   mesh(head, sphere, mats.glow, [.035, .045, .14]).position.set(.23, .035, 0);
   if (boss) {
@@ -172,15 +189,19 @@ function makeFighter(role) {
   const limbs = {};
   for (const side of ['front', 'back']) {
     for (const [part, radius, mat] of [
-      ['UpperArm', boss ? .19 : .115, mats.body], ['Forearm', boss ? .15 : .095, mats.armor],
-      ['Hand', .085, mats.body], ['Thigh', boss ? .19 : .145, mats.body],
-      ['Shin', boss ? .15 : .11, boss ? mats.body : mats.armor], ['Foot', .10, boss ? mats.body : mats.dark]
+      ['UpperArm', boss ? .19 : .135, boss ? mats.body : mats.skin], ['Forearm', boss ? .15 : .11, mats.armor],
+      ['Hand', .085, mats.body], ['Thigh', boss ? .19 : .17, mats.body],
+      ['Shin', boss ? .15 : .125, boss ? mats.body : mats.armor], ['Foot', .10, boss ? mats.body : mats.dark]
     ]) {
-      const bone = mesh(root, part === 'Foot' || part === 'Hand' ? faceted : taper, mat);
+      const volumes = { UpperArm: upperArmVolume, Forearm: forearmVolume, Thigh: thighVolume, Shin: shinVolume };
+      const geometry = !boss && volumes[part] ? volumes[part] :
+        part === 'Foot' || part === 'Hand' ? (boss ? faceted : sphere) : taper;
+      const bone = mesh(root, geometry, mat);
       const joint = mesh(root, sphere, mat);
       limbs[side + part] = { bone, joint, radius };
     }
-    const shoulder = mesh(root, faceted, mats.armor, boss ? [.27, .24, .27] : [.16, .13, .18]);
+    const shoulder = mesh(root, boss ? faceted : sphere, mats.armor,
+      boss ? [.27, .24, .27] : [.16, .13, .18]);
     limbs[side + 'UpperArm'].cap = shoulder;
     if (boss) {
       for (const part of ['Foot', 'Hand']) {

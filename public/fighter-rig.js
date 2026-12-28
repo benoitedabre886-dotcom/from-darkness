@@ -104,7 +104,9 @@ export function createFighterRig(role) {
         shapes[side + part] = shoulder;
       } else if (role === 'hero' && ['UpperArm', 'Forearm'].includes(part)) {
         const armor = element('g');
-        armor.append(element('path', { d }));
+        armor.append(element('path', { d: part === 'UpperArm'
+          ? 'M-5 -9 Q5 -13 13 -10 Q22 -8 30 -6 Q36 0 29 7 Q17 10 8 9 Q-7 9 -5 -9Z' : d,
+          ...(part === 'UpperArm' ? { fill: '#986c53', stroke: '#b88a70' } : {}) }));
         if (part === 'UpperArm') {
           armor.append(element('path', { d: 'M-5 -11 Q8 -15 18 -9 L22 8 Q9 13 -4 10Z',
             fill: '#613d38', stroke: '#a66a50' }));
