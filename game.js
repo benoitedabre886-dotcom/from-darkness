@@ -27,7 +27,7 @@ function combatSkeleton(fighter, now, role) {
 function fighter(x) {
   return { x, y: 0, vy: 0, crouch: false, axis: 0, facing: 1, action: null,
     actionStart: 0, actionEnd: 0, hit: false, blockStart: 0, blockUntil: 0, blockRecoveryUntil: 0,
-    charge: 0, castUntil: 0, ack: 0, frame: 0 };
+    charge: 0, castUntil: 0, ack: 0, frame: 0, shadow: false };
 }
 
 export function createRoom(code, now = Date.now()) {
@@ -103,6 +103,7 @@ export function applyInput(room, role, input = {}, now = Date.now()) {
   }
   f.axis = Number.isFinite(input.axis) ? Math.max(-1, Math.min(1, input.axis)) : 0;
   f.crouch = input.crouch === true;
+  if (typeof input.shadow === 'boolean') f.shadow = input.shadow;
   f.inputAt = now;
   for (const item of Array.isArray(input.events) ? input.events.slice(0, 16) : []) {
     if (!Number.isSafeInteger(item?.id) || item.id <= f.ack) continue;

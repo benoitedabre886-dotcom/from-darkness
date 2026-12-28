@@ -71,6 +71,10 @@ h1 { margin: 7px 0 2px; font-family: Impact, "Arial Narrow", "Segoe UI", sans-se
 .move-reveal { position: absolute; z-index: 3; left: 50%; bottom: 14%; transform: translateX(-50%); padding: 6px 12px; border: 1px solid #ffb47788; border-radius: 5px; background: #241923d9; color: #ffd39c; font-size: 10px; font-weight: 800; letter-spacing: 1px; white-space: nowrap; }
 .vs { color: #f4c38a; font-size: 12px; font-weight: 900; font-style: italic; text-align: center; padding-top: 10px; }
 .fighters { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+.arena-3d { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; display: block; }
+.arena-3d[hidden] { display: none; }
+.arena-scene.webgl-ready .fighters { visibility: hidden; }
+#shadow-button[aria-pressed="true"] { border-color: #6bdcff; color: #9eeaff; background: #243b50; }
 .fighter-motion { transform-box: fill-box; transform-origin: center bottom; }
 .impact { opacity: 0; }
 .scene-caption { position: absolute; bottom: 13px; left: 19px; z-index: 2; display: flex; align-items: center; gap: 8px; color: #f6d3ad; font-size: 9px; letter-spacing: 1.5px; }

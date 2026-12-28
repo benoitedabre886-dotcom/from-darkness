@@ -14,6 +14,9 @@ const assets = new Map([
   ['/motion.js', ['motion.js', 'text/javascript; charset=utf-8']],
   ['/fighter-rig.js', ['fighter-rig.js', 'text/javascript; charset=utf-8']],
   ['/skeleton.js', ['skeleton.js', 'text/javascript; charset=utf-8']],
+  ['/arena-3d.js', ['arena-3d.js', 'text/javascript; charset=utf-8']],
+  ['/vendor/three.module.js', ['../node_modules/three/build/three.module.js', 'text/javascript; charset=utf-8']],
+  ['/vendor/three.core.js', ['../node_modules/three/build/three.core.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/arena.svg', ['arena.svg', 'image/svg+xml']],
   ['/fighters.svg', ['fighters.svg', 'image/svg+xml']]

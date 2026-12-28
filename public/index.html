@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#151419">
   <title>From Darkness — Shadow Circuit</title>
   <link rel="stylesheet" href="/style.css">
+  <script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -53,6 +54,7 @@
             <g id="hit-sparks" pointer-events="none"></g>
             <g id="energy-waves" pointer-events="none"></g>
           </svg>
+          <canvas id="arena-3d" class="arena-3d" aria-label="3D battle arena" hidden></canvas>
           <div class="scene-caption"><span class="caption-dot"></span><span id="scene-status">ARENA PREVIEW</span></div>
           <div id="move-reveal" class="move-reveal" hidden></div>
         </div>
@@ -66,7 +68,7 @@
         <section id="live-controls" class="live-controls" hidden aria-label="Live combat controls">
           <div class="movement-controls">
             <div class="control-title">MOVEMENT</div>
-            <div class="keyboard-hint"><b>A / D</b> Move <b>W</b> Jump <b>S</b> Crouch</div>
+            <div class="keyboard-hint"><b>A / D</b> Move <b>W</b> Jump <b>S</b> Crouch <b>Space</b> Shadow</div>
             <div class="joystick" id="joystick" aria-label="Movement joystick">
               <span class="joy-arrows">✥</span><span class="joy-knob" id="joy-knob"></span>
             </div>
@@ -79,6 +81,7 @@
               <button data-action="kick">Kick <kbd>K</kbd></button>
               <button data-action="block">Block <kbd>B</kbd></button>
               <button data-action="special" id="special-button">Special <kbd>I</kbd></button>
+              <button id="shadow-button" type="button" aria-pressed="false">Shadow form <kbd>Space</kbd></button>
             </div>
             <div id="charge-display" class="charge-display" hidden>
               <span id="charge-label">Destructive Death</span><strong id="charge-value">0 / 40</strong>

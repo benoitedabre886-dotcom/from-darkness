@@ -21,6 +21,7 @@ let snapshots = [], events = [], sequence = 0, frameSequence = 0, inFlight = 0, 
 let lastSuccess = 0, lastLobbyPoll = 0;
 let joyX = 0, joyY = 0, joyPointer = null, keys = new Set(), errorTimer;
 let lastConnectionError = false;
+let arena3d = null, shadowMode = null;
 let joinAvailability = null, lookupVersion = 0;
 let selectedRole = null, pendingFighterAction = null;
 const clock = new MotionClock();
@@ -66,7 +67,8 @@ function resetInput() {
   $('joy-knob').style.transform = 'translate(0px, 0px)';
 }
 function leaveRoom() {
-  generation++; saveSession(null); state = null; phaseKey = '';
+  generation++; saveSession(null); state = null; phaseKey = ''; shadowMode = null;
+    $('shadow-button').setAttribute('aria-pressed', 'false');
   snapshots = []; events = []; sequence = 0; resetInput();
   clock.reset(); localTrack = null; lastHitId = 0; sparks.length = 0; frameSequence = 0;
   updateHud(null);
@@ -77,6 +79,10 @@ function applyState(next, sentAt = Date.now()) {
   if (state && next.serverTime < state.serverTime) return;
   clock.observe(next.serverTime, sentAt, receivedAt);
   state = next;
+    if (shadowMode === null) {
+      shadowMode = Boolean(next.fighters[next.role].shadow);
+      $('shadow-button').setAttribute('aria-pressed', String(shadowMode));
+    }
   if (!snapshots.length || next.serverTime > snapshots.at(-1).serverTime) {
     snapshots.push(next);
     if (snapshots.length > 40) snapshots.shift();
@@ -143,7 +149,7 @@ async function sendFrame() {
   inFlight++;
   try {
     const result = await api(live ? 'frame' : 'state', live
-      ? { ...session, input: { ...movement(), frame: ++frameSequence, events: events.slice(0, 16) } } : session);
+      ? { ...session, input: { ...movement(), shadow: Boolean(shadowMode), frame: ++frameSequence, events: events.slice(0, 16) } } : session);
     if (version === generation) {
       lastSuccess = Math.max(lastSuccess, sent);
       applyState(result.state, sent);
@@ -393,6 +399,7 @@ function draw(time) {
   lastFrame = time;
   if (elapsed > 250) localTrack = null;
   const now = clock.now(Date.now());
+  const frames = {};
   for (const role of ['hero','boss']) {
     const own = state?.role === role;
     const renderTime = own ? now : now - clock.delay;
@@ -407,10 +414,13 @@ function draw(time) {
       x = localTrack.x; y = localTrack.y;
       f.y = y;
       f.axis = movement().axis;
+      f.shadow = Boolean(shadowMode);
     } else if (own) localTrack = null;
     const size = role === 'hero' ? 1.05 : 1.15;
     const motion = updateRig(rigs[role], f, renderTime, dt, reducedMotion.matches, { x, scale: size });
     motion.reaction = reactionFor(state?.hits || [], role, renderTime, f.facing);
+    frames[role] = { fighter: { ...f, x, y }, motion };
+    if (arena3d) continue;
     attr($(role + '-position'), 'transform', translate(x, 309 - y) +
       ' scale(' + num(f.facing * size * 100) / 100 + ' ' + size + ') translate(-100 -203)');
     attr($(role + '-shadow'), 'cx', num(x));
@@ -422,11 +432,14 @@ function draw(time) {
     const body = $(role + '-fighter');
     if (body.style.filter !== filter) body.style.filter = filter;
   }
+  if (arena3d) {
+    try { arena3d.render(frames, state, now, dt); }
+    catch { disable3D(); }
+  }
   if (state && Math.floor(now / 100) !== lastHudSecond) {
     lastHudSecond = Math.floor(now / 100); updateControlsHud(now);
   } else if (!state) $('move-reveal').hidden = true;
-  drawSparks(time);
-  drawWaves(now);
+  if (!arena3d) { drawSparks(time); drawWaves(now); }
   requestAnimationFrame(draw);
 }
 prepareSparks();
@@ -495,11 +508,22 @@ $('controls').addEventListener('click', async event => {
     catch { showError('Room code: ' + state.code); }
   }
 });
+function toggleShadow() {
+  if (state?.phase !== 'battle') return;
+  shadowMode = !shadowMode;
+  $('shadow-button').setAttribute('aria-pressed', String(shadowMode));
+}
+$('shadow-button').addEventListener('click', toggleShadow);
 const actionKeys = { KeyJ: 'punch', KeyK: 'kick', KeyB: 'block', KeyI: 'special',
-  KeyW: 'jump', ArrowUp: 'jump', Space: 'jump' };
+  KeyW: 'jump', ArrowUp: 'jump' };
 const movementKeys = ['KeyA','KeyD','KeyS','ArrowLeft','ArrowRight','ArrowDown'];
 window.addEventListener('keydown', event => {
   if (state?.phase !== 'battle' || $('help-dialog').open || event.target.matches('input,textarea')) return;
+  if (event.code === 'Space') {
+    event.preventDefault();
+    if (!event.repeat) toggleShadow();
+    return;
+  }
   if (actionKeys[event.code] || movementKeys.includes(event.code)) {
     event.preventDefault(); keys.add(event.code);
     if (!event.repeat && actionKeys[event.code]) queue(actionKeys[event.code]);
@@ -560,5 +584,16 @@ try {
   if (saved?.code && saved?.token) saveSession(saved);
 } catch { saveSession(null); }
 prepareFighters();
+function disable3D() {
+  arena3d?.dispose(); arena3d = null;
+  $('scene').classList.remove('webgl-ready'); $('arena-3d').hidden = true;
+}
+import('./arena-3d.js').then(({ createArena3D }) => {
+  $('arena-3d').hidden = false;
+  arena3d = createArena3D($('arena-3d'));
+  if (!arena3d) { disable3D(); return; }
+  $('scene').classList.add('webgl-ready');
+  $('arena-3d').addEventListener('webglcontextlost', disable3D, { once: true });
+}).catch(disable3D);
 syncLoop();
 requestAnimationFrame(draw);

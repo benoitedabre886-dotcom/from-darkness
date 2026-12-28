@@ -17,12 +17,15 @@ Open http://localhost:3000. Create a room as the Hero and join the code in a sec
 | Action | Keyboard | Mobile |
 | --- | --- | --- |
 | Move | A / left arrow = backward, D / right arrow = forward relative to opponent | Drag joystick sideways |
-| Jump | W, up arrow or space | Drag joystick up |
+| Jump | W or up arrow | Drag joystick up |
 | Crouch | S or down arrow | Drag joystick down |
 | Punch | J | Punch button |
 | Kick | K | Kick button |
 | Block | B | Block button |
 | Special | I | Special button |
+| Shadow form | Space | Shadow form button |
+
+Shadow form changes the fighter's appearance and is visible to both players. It does not change damage or health.
 
 Block lasts 0.24 seconds with a short recovery. Get close enough to land regular attacks. The Hero starts with 100 HP and the Boss with 150 HP. Each fighter charges their special by dealing 40 HP of regular damage. Destructive Death and Monstrous Ground Slam each deal 25 HP across the arena. Jump to dodge either wave. Blocking does not stop them. A simultaneous knockout is a draw.
 
@@ -54,7 +57,7 @@ const bones = skeletonFor({ action: 'kick', crouch: false, y: 0 }, {
 const hitbox = activeHitbox('kick', progress, bones); // null outside strike frames
 ```
 
-The renderer in `public/fighter-rig.js` draws each bone as an SVG silhouette. `public/motion.js` supplies smoothed movement and timing. The server converts the hand or foot capsule to arena coordinates and checks it against the opponent's body capsules during the strike window. Small swept steps help prevent fast strikes from skipping a contact between ticks.
+The Three.js renderer in `public/arena-3d.js` draws articulated 3D fighters, lighting, shadows and effects using the shared joint poses. The SVG renderer in `public/fighter-rig.js` is the fallback when WebGL is unavailable. `public/motion.js` supplies smoothed movement and timing. The server converts the hand or foot capsule to arena coordinates and checks it against the opponent's body capsules during the strike window. Small swept steps help prevent fast strikes from skipping a contact between ticks.
 
 ## Verification
 

@@ -14,6 +14,30 @@ function input(room, role, move, id, now) {
   applyInput(room, role, { events: [{ id, move }] }, now);
 }
 
+test('shadow form is synchronized without changing fighter health', () => {
+  const { room, hero, boss } = pair();
+  applyInput(room, 'hero', { shadow: true, frame: 1 }, 1000);
+  assert.equal(publicState(room, boss.token).fighters.hero.shadow, true);
+  assert.equal(publicState(room, hero.token).hp.hero, 100);
+  applyInput(room, 'hero', { shadow: false, frame: 2 }, 1100);
+  assert.equal(publicState(room, boss.token).fighters.hero.shadow, false);
+});
+
+test('3D renderer and Three.js modules are served', async () => {
+  const server = makeServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    for (const file of ['/arena-3d.js', '/vendor/three.module.js', '/vendor/three.core.js']) {
+      const response = await fetch(base + file);
+      assert.equal(response.status, 200, file);
+      assert.match(response.headers.get('content-type'), /javascript/);
+    }
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('movement, jump, crouch and input timeout', () => {
   const { room } = pair();
   assert.equal(room.phase, 'battle');
