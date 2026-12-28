@@ -54,12 +54,45 @@ export function createFighterRig(role) {
       ['Forearm', LENGTHS.forearm, role === 'boss' ? 11 : 8, 6],
       ['Hand', LENGTHS.hand, 7, 6]
     ]) {
-      const d = role === 'boss' && part === 'Hand'
+      const d = part === 'Thigh'
+        ? (role === 'boss'
+          ? 'M-5 -16 Q10 -22 24 -14 Q36 -11 42 -7 Q48 0 40 9 Q25 17 11 19 Q-9 18 -5 -16Z'
+          : 'M-5 -10 Q10 -14 24 -10 Q35 -8 42 -6 Q47 0 40 8 Q25 12 11 12 Q-8 10 -5 -10Z')
+        : part === 'Shin'
+          ? (role === 'boss'
+            ? 'M-5 -9 Q7 -16 18 -13 Q29 -8 41 -6 Q46 0 39 7 Q25 8 14 13 Q2 15 -5 8Z'
+            : segment(length, a, b))
+        : role === 'boss' && part === 'Hand'
         ? 'M-6 -7 Q1 -11 8 -7 L16 -4 20 0 12 0 19 5 11 4 15 9 4 8 -6 5Z'
         : part === 'Foot'
-        ? 'M-6 -5 Q0 -9 7 -5 L15 -2 Q22 0 23 4 Q20 7 10 7 L-6 7 Q-10 2 -6 -5Z'
+          ? (role === 'boss'
+            ? 'M-9 -7 Q-2 -13 8 -8 L16 -7 23 -10 22 -3 27 0 21 3 25 8 16 8 Q4 13 -8 8 Q-13 1 -9 -7Z'
+            : 'M-6 -6 Q0 -10 7 -7 L14 -3 Q22 -2 23 3 L23 7 8 8 -7 8 Q-10 1 -6 -6Z')
         : segment(length, a, b);
-      if (role === 'boss' && part === 'UpperArm') {
+      if (role === 'hero' && ['Shin', 'Foot'].includes(part)) {
+        const boot = element('g');
+        boot.append(element('path', { d, fill: '#223348', stroke: '#54768b' }));
+        if (part === 'Shin') {
+          boot.append(element('path', { d: 'M-3 -9 Q7 -12 13 -8 L16 7 Q5 10 -3 8Z',
+            fill: '#304c61', stroke: '#6894a8' }));
+          boot.append(element('path', { d: 'M15 -7 L20 -7 22 7 17 8Z M32 -6 L36 -6 38 6 34 7Z',
+            fill: '#a06345', stroke: '#c0895a', 'stroke-width': 1 }));
+        } else {
+          boot.append(element('path', { d: 'M-7 4 Q5 6 22 3 L23 7 8 8 -7 8Z',
+            fill: '#151d2a', stroke: '#596779' }));
+          boot.append(element('path', { d: 'M-2 -7 L4 -7 9 0 4 2Z',
+            fill: '#38566a', stroke: '#6993a4', 'stroke-width': 1 }));
+        }
+        shapes[side + part] = boot;
+      } else if (role === 'boss' && part === 'Foot') {
+        const foot = element('g');
+        foot.append(element('path', { d, fill: '#38212b', stroke: '#96515a' }));
+        foot.append(element('path', { d: 'M13 -7 L23 -10 20 -4 13 -2Z M17 -2 L27 0 20 3 14 2Z M14 4 L25 8 17 9 10 7Z',
+          fill: '#71404a', stroke: '#ac6268', 'stroke-width': 1 }));
+        foot.append(element('path', { d: 'M-5 -5 Q2 -8 9 -4 M-4 1 Q3 -2 9 1',
+          fill: 'none', stroke: '#a23e4b', 'stroke-width': 1.3 }));
+        shapes[side + part] = foot;
+      } else if (role === 'boss' && part === 'UpperArm') {
         const shoulder = element('g');
         shoulder.append(element('path', { d }));
         shoulder.append(element('path', {
