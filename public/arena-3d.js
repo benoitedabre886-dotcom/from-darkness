@@ -9,6 +9,40 @@ const sphere = new THREE.SphereGeometry(1, 18, 14);
 const taper = new THREE.CylinderGeometry(.78, 1, 1, 12);
 const cylinder = new THREE.CylinderGeometry(1, 1, 1, 16);
 const cone = new THREE.ConeGeometry(1, 1, 12);
+const angular = new THREE.IcosahedronGeometry(1, 1);
+const faceted = new THREE.DodecahedronGeometry(1, 0);
+const hatCone = new THREE.ConeGeometry(1, 1, 8);
+const hatBrim = new THREE.CylinderGeometry(1, 1, 1, 8);
+
+// A small repeating weave adds close-up texture without external image assets.
+function wovenTexture() {
+  const size = 128, pixels = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = (y * size + x) * 4;
+    const weave = ((x >> 2) + (y >> 2)) % 2 ? Math.cos(x * Math.PI / 2) : Math.cos(y * Math.PI / 2);
+    const value = Math.round(239 + weave * 10 + Math.sin(x * 13 + y * 7) * 4);
+    pixels.set([value, value, value, 255], i);
+  }
+  const texture = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipMapLinearFilter;
+  texture.generateMipmaps = true; texture.needsUpdate = true;
+  return texture;
+}
+const weave = wovenTexture();
+function plateGeometry(points) {
+  const shape = new THREE.Shape();
+  shape.moveTo(...points[0]);
+  for (const p of points.slice(1)) shape.lineTo(...p);
+  shape.closePath();
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: .035, bevelEnabled: true, bevelThickness: .012, bevelSize: .012, bevelSegments: 1
+  });
+  geometry.translate(0, 0, -.0175);
+  return geometry;
+}
+const chestPlate = plateGeometry([[-.27,.28],[-.12,.39],[.22,.31],[.29,.12],[.15,-.09],[-.17,-.12],[-.30,.04]]);
+const insetPlate = plateGeometry([[-.16,.22],[-.07,.30],[.17,.24],[.20,.12],[.07,.01],[-.13,.01]]);
 
 function mesh(parent, geometry, material, scale = [1, 1, 1]) {
   const object = new THREE.Mesh(geometry, material);
@@ -39,8 +73,8 @@ function placeCone(object, base, tip, radius) {
 // the transparent 3D canvas, so both renderers share exactly the same scenery.
 function buildStage(scene) {
   for (const [color, intensity, pos, shadow] of [
-    [0xffbd85, 2.4, [1, 7, 5], true], [0x5dbdff, 2.1, [-5, 4, -4], false],
-    [0xff5264, 1.4, [5, 3, -3], false]
+    [0xffe8d7, 2.0, [1, 7, 5], true], [0xc6eaff, 3.0, [-5, 4, -4], false],
+    [0x42dfff, 1.1, [5, 3, -3], false]
   ]) {
     const light = new THREE.DirectionalLight(color, intensity);
     light.position.set(...pos); light.castShadow = shadow;
@@ -51,7 +85,7 @@ function buildStage(scene) {
     }
     scene.add(light);
   }
-  scene.add(new THREE.HemisphereLight(0xffd5ba, 0x8278ae, 1.25));
+  scene.add(new THREE.HemisphereLight(0xdde9f1, 0x17191f, .62));
 }
 
 function cloth(parent, mat, columns = 5, rows = 12) {
@@ -76,26 +110,38 @@ function updateCloth(sheet, shoulder, hip, facing, time, length, depth, lag, red
 function makeFighter(role) {
   const boss = role === 'boss', root = new THREE.Group();
   const mats = {
-    body: material(boss ? 0x39212d : 0x202b42),
-    armor: material(boss ? 0x582534 : 0x28566a, .55, .38),
-    trim: material(boss ? 0xa13d4a : 0xb4794b, .45, .42),
-    dark: material(boss ? 0x251722 : 0x182236),
+    body: material(boss ? 0x30272b : 0x22272b, .18, .64, { map: weave }),
+    armor: material(boss ? 0x49343a : 0x28535a, .48, .40, { flatShading: true }),
+    trim: material(boss ? 0x874b3b : 0xb3623d, .40, .45, { flatShading: true }),
+    dark: material(0x16191d, .22, .52, { flatShading: true }),
     glow: material(boss ? 0xff384e : 0x46dfff, .2, .28,
       { emissive: boss ? 0xff183a : 0x16bfff, emissiveIntensity: 1.8 }),
-    cloth: material(boss ? 0x40202b : 0x243d5c, .05, .85, { side: THREE.DoubleSide })
+    etch: material(0x36e5ed, .25, .32, { emissive: 0x0ab7c8, emissiveIntensity: boss ? .55 : 1.15 }),
+    cloth: material(boss ? 0x38292e : 0x263b40, .06, .78,
+      { side: THREE.DoubleSide, map: weave, bumpMap: weave, bumpScale: .006 })
   };
   const cloak = cloth(root, mats.cloth);
   const torso = new THREE.Group(); root.add(torso);
-  mesh(torso, sphere, mats.body, [.30, .50, .23]);
-  mesh(torso, sphere, mats.armor, [.34, .29, .25]).position.y = .18;
+  mesh(torso, angular, mats.body, [.30, .50, .23]);
+  mesh(torso, faceted, mats.armor, [.34, .31, .25]).position.y = .18;
+  for (const z of [-1, 1]) {
+    const plate = mesh(torso, chestPlate, mats.armor); plate.position.z = z * .20;
+    const inset = mesh(torso, insetPlate, boss ? mats.dark : mats.armor);
+    inset.position.z = z * .235;
+    const line = [vec(-.13, .19, z * .262), vec(-.04, .08, z * .262), vec(.13, .18, z * .262)];
+    for (let i = 0; i < line.length - 1; i++) {
+      const engraving = mesh(torso, cylinder, mats.etch);
+      align(engraving, line[i], line[i + 1], .009);
+    }
+  }
   mesh(torso, cylinder, mats.trim, [.27, .10, .23]).position.y = -.28;
   if (boss) for (let i = 0; i < 3; i++) {
     const spike = mesh(torso, cone, mats.trim, [.09, .31, .09]);
     spike.position.set(-.29, -.12 + i * .19, -.10); spike.rotation.z = 1.1;
   }
   const head = new THREE.Group(); root.add(head);
-  mesh(head, sphere, mats.body, boss ? [.24, .28, .23] : [.20, .24, .19]);
-  mesh(head, sphere, mats.armor, [.12, .17, .18]).position.set(.13, -.04, 0);
+  mesh(head, faceted, mats.body, boss ? [.26, .30, .24] : [.21, .25, .20]);
+  mesh(head, faceted, mats.armor, [.13, .18, .19]).position.set(.13, -.04, 0);
   mesh(head, sphere, mats.glow, [.035, .045, .14]).position.set(.23, .035, 0);
   if (boss) {
     for (const z of [-.14, .14]) {
@@ -103,9 +149,9 @@ function makeFighter(role) {
       horn.position.set(-.12, .23, z); horn.rotation.z = .5;
     }
   } else {
-    const brim = mesh(head, cylinder, mats.dark, [.49, .035, .49]); brim.position.y = .16;
-    const hat = mesh(head, cone, mats.dark, [.34, .31, .34]); hat.position.y = .32;
-    const band = mesh(head, cylinder, mats.trim, [.32, .045, .32]); band.position.y = .19;
+    const brim = mesh(head, hatBrim, mats.dark, [.49, .035, .49]); brim.position.y = .16;
+    const hat = mesh(head, hatCone, mats.dark, [.34, .31, .34]); hat.position.y = .32;
+    const band = mesh(head, hatBrim, mats.trim, [.32, .045, .32]); band.position.y = .19;
   }
   const limbs = {};
   for (const side of ['front', 'back']) {
@@ -114,15 +160,15 @@ function makeFighter(role) {
       ['Hand', .085, mats.body], ['Thigh', boss ? .19 : .145, mats.body],
       ['Shin', boss ? .15 : .11, boss ? mats.body : mats.armor], ['Foot', .10, boss ? mats.body : mats.dark]
     ]) {
-      const bone = mesh(root, part === 'Foot' ? sphere : taper, mat);
+      const bone = mesh(root, part === 'Foot' ? faceted : taper, mat);
       const joint = mesh(root, sphere, mat);
       limbs[side + part] = { bone, joint, radius };
     }
-    const shoulder = mesh(root, sphere, mats.armor, boss ? [.22, .20, .22] : [.16, .13, .18]);
+    const shoulder = mesh(root, faceted, mats.armor, boss ? [.22, .20, .22] : [.16, .13, .18]);
     limbs[side + 'UpperArm'].cap = shoulder;
     if (boss) {
-      const claw = mesh(root, cone, mats.trim, [.055, .20, .055]);
-      limbs[side + 'Foot'].claw = claw;
+      limbs[side + 'Foot'].claws = [-1, 0, 1].map(() =>
+        mesh(root, hatCone, mats.trim, [.04, .18, .04]));
     } else {
       const guard = mesh(root, taper, mats.armor);
       limbs[side + 'Shin'].guard = guard;
@@ -224,9 +270,12 @@ export function createArena3D(canvas) {
           if (limb.cap) limb.cap.position.copy(a);
           if (limb.guard) align(limb.guard, a.clone().lerp(b, .20), a.clone().lerp(b, .82),
             limb.radius * scale * 1.08, limb.radius * scale * 1.08);
-          if (limb.claw) {
-            const tip = b.clone().add(vec((f.facing || 1) * .12, -.01, 0));
-            placeCone(limb.claw, b, tip, .055 * scale);
+          if (limb.claws) {
+            limb.claws.forEach((claw, i) => {
+              const base = b.clone().add(vec(-(f.facing || 1) * Math.abs(i - 1) * .035, 0, (i - 1) * .055 * scale));
+              const tip = base.clone().add(vec((f.facing || 1) * .13 * scale, -.035 * scale, 0));
+              placeCone(claw, base, tip, .035 * scale);
+            });
           }
         }
         const seconds = Math.min(.05, Math.max(0, dt / 1000));

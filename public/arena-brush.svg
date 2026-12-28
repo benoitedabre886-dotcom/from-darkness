@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 380" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="paper" x2=".8" y2="1">
+      <stop stop-color="#373a3d"/>
+      <stop offset=".35" stop-color="#a0a4a5"/>
+      <stop offset=".68" stop-color="#e0e1de"/>
+      <stop offset="1" stop-color="#8c9091"/>
+    </linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <filter id="brush" x="-15%" y="-35%" width="130%" height="170%">
+      <feTurbulence type="fractalNoise" baseFrequency=".018 .36" numOctaves="3" seed="8"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <clipPath id="frame"><path d="M0 0h800v380H0z"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#paper)" d="M0 0h800v380H0z"/>
+    <g transform="translate(-130 105) rotate(-17)">
+      <path d="M-80 65 Q310 20 980 0 L980 95 Q390 85 -80 155Z" fill="#f0f0ed" opacity=".25"/>
+      <path d="M-80 215 Q370 151 980 144 L980 180 Q420 181 -80 247Z" fill="#fafaf6" opacity=".30"/>
+      <path d="M-80 286 Q430 234 980 219 L980 240 Q430 252 -80 315Z" fill="#525658" opacity=".20"/>
+      <path d="M-80 0h1100v440H-80z" filter="url(#brush)" opacity=".19"/>
+    </g>
+    <path d="M0 0h800v380H0z" filter="url(#grain)" opacity=".13"/>
+    <path d="M0 326 Q210 320 400 324 T800 321 V380H0Z" fill="#34383b" opacity=".22"/>
+    <path d="M0 325 Q230 321 410 324 T800 322" fill="none" stroke="#e3e4df" opacity=".3"/>
+  </g>
+</svg>

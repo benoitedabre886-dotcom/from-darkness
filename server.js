@@ -19,6 +19,7 @@ const assets = new Map([
   ['/vendor/three.core.js', ['../node_modules/three/build/three.core.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/arena.svg', ['arena.svg', 'image/svg+xml']],
+  ['/arena-brush.svg', ['arena-brush.svg', 'image/svg+xml']],
   ['/fighters.svg', ['fighters.svg', 'image/svg+xml']]
 ]);
 
