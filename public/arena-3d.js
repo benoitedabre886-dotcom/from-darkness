@@ -139,7 +139,7 @@ function makeFighter(role) {
   const cloak = cloth(root, mats.cloth);
   const torso = new THREE.Group(); root.add(torso);
   mesh(torso, angular, mats.body, [.30, .50, .23]);
-  mesh(torso, faceted, mats.armor, [.34, .31, .25]).position.y = .18;
+  mesh(torso, faceted, mats.armor, boss ? [.43, .34, .30] : [.34, .31, .25]).position.y = .18;
   for (const z of [-1, 1]) {
     const plate = mesh(torso, chestPlate, mats.armor); plate.position.z = z * .20;
     const inset = mesh(torso, insetPlate, boss ? mats.dark : mats.armor);
@@ -172,7 +172,7 @@ function makeFighter(role) {
   const limbs = {};
   for (const side of ['front', 'back']) {
     for (const [part, radius, mat] of [
-      ['UpperArm', boss ? .16 : .115, mats.body], ['Forearm', boss ? .13 : .095, mats.armor],
+      ['UpperArm', boss ? .19 : .115, mats.body], ['Forearm', boss ? .15 : .095, mats.armor],
       ['Hand', .085, mats.body], ['Thigh', boss ? .19 : .145, mats.body],
       ['Shin', boss ? .15 : .11, boss ? mats.body : mats.armor], ['Foot', .10, boss ? mats.body : mats.dark]
     ]) {
@@ -180,7 +180,7 @@ function makeFighter(role) {
       const joint = mesh(root, sphere, mat);
       limbs[side + part] = { bone, joint, radius };
     }
-    const shoulder = mesh(root, faceted, mats.armor, boss ? [.22, .20, .22] : [.16, .13, .18]);
+    const shoulder = mesh(root, faceted, mats.armor, boss ? [.27, .24, .27] : [.16, .13, .18]);
     limbs[side + 'UpperArm'].cap = shoulder;
     if (boss) {
       for (const part of ['Foot', 'Hand']) {
@@ -270,11 +270,16 @@ export function createArena3D(canvas) {
         rig.torso.rotateY(twist);
         rig.torso.scale.setScalar(scale);
         rig.head.position.copy(head); rig.head.scale.setScalar(scale);
+        if (role === 'boss') {
+          rig.head.position.x += (f.facing || 1) * .07 * scale;
+          rig.head.position.y -= .07 * scale;
+        }
         const faceHit = motion.reaction?.zone === 'face' ? motion.reaction : null;
         const recoil = faceHit ? Math.sin(Math.PI * Math.pow(Math.min(1, faceHit.age / 380), .48)) *
           (1 - faceHit.age / 380) : 0;
         rig.head.rotation.z = recoil * .20 * (faceHit?.direction || 0);
-        rig.head.rotation.y = f.facing < 0 ? Math.PI : 0;
+        rig.head.rotation.y = role === 'boss' ? (f.facing < 0 ? Math.PI + .45 : -.45) :
+          (f.facing < 0 ? Math.PI : 0);
         for (const [name, limb] of Object.entries(rig.limbs)) {
           const bone = bones[name], front = name.startsWith('front'), z = front ? .13 : -.13;
           const a = at(bone.a, z), b = at(bone.b, z);

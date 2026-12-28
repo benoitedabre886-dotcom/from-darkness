@@ -29,8 +29,8 @@ const pose = changes => ({ ...IDLE, ...changes });
 const HERO_READY = pose({ torso: 3, head: -3, frontArm: 145, frontElbow: -100,
   backArm: 110, backElbow: -125, frontThigh: -65, frontKnee: 78,
   frontFoot: -103, backThigh: 62, backKnee: -74, backFoot: -78 });
-const BOSS_READY = pose({ torso: 2, head: -2, frontArm: 125, frontElbow: -105,
-  backArm: 135, backElbow: -125, frontThigh: -34, frontKnee: 40,
+const BOSS_READY = pose({ torso: 17, head: -11, frontArm: 130, frontElbow: -22,
+  backArm: 185, backElbow: -38, frontThigh: -34, frontKnee: 40,
   frontFoot: -96, backThigh: 34, backKnee: -40, backFoot: -84 });
 const CROUCH = pose({ torso: 15, head: -10, frontThigh: -48, frontKnee: 100,
   frontFoot: -142, backThigh: -30, backKnee: 110, backFoot: -170 });
