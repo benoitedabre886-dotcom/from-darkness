@@ -9,7 +9,6 @@ const sphere = new THREE.SphereGeometry(1, 18, 14);
 const taper = new THREE.CylinderGeometry(.78, 1, 1, 12);
 const cylinder = new THREE.CylinderGeometry(1, 1, 1, 16);
 const cone = new THREE.ConeGeometry(1, 1, 12);
-const cube = new THREE.BoxGeometry(1, 1, 1);
 
 function mesh(parent, geometry, material, scale = [1, 1, 1]) {
   const object = new THREE.Mesh(geometry, material);
@@ -36,53 +35,9 @@ function placeCone(object, base, tip, radius) {
   align(object, base, tip, radius);
 }
 
-function skyTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024; canvas.height = 512;
-  const c = canvas.getContext('2d');
-  const sky = c.createLinearGradient(0, 0, 0, 512);
-  sky.addColorStop(0, '#211d39'); sky.addColorStop(.48, '#81424c'); sky.addColorStop(1, '#e89b65');
-  c.fillStyle = sky; c.fillRect(0, 0, 1024, 512);
-  const glow = c.createRadialGradient(520, 200, 12, 520, 200, 230);
-  glow.addColorStop(0, '#ffbb78bb'); glow.addColorStop(1, '#f5805000');
-  c.fillStyle = glow; c.fillRect(0, 0, 1024, 512);
-  c.fillStyle = '#ffc18a'; c.beginPath(); c.arc(520, 180, 65, 0, Math.PI * 2); c.fill();
-  for (let layer = 0; layer < 3; layer++) {
-    c.fillStyle = ['#704052', '#4d3045', '#30283c'][layer];
-    c.beginPath(); c.moveTo(0, 512);
-    for (let x = 0; x <= 1050; x += 35) {
-      const y = 253 + layer * 31 + Math.sin(x * .018 + layer * 3) * (32 - layer * 5)
-        + Math.cos(x * .047 + layer) * 13;
-      c.lineTo(x, y);
-    }
-    c.lineTo(1024, 512); c.closePath(); c.fill();
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
+// The original Temple of Dusk artwork stays on the arena element behind
+// the transparent 3D canvas, so both renderers share exactly the same scenery.
 function buildStage(scene) {
-  scene.background = skyTexture();
-  scene.fog = new THREE.FogExp2(0x58384b, .025);
-  const stone = material(0x49303b, .15, .85);
-  const trim = material(0x95604e, .32, .65);
-  const floor = mesh(scene, new THREE.PlaneGeometry(30, 19), stone);
-  floor.rotation.x = -Math.PI / 2; floor.position.z = 3; floor.receiveShadow = true; floor.castShadow = false;
-  const grid = new THREE.GridHelper(28, 28, 0x805449, 0x684451);
-  grid.position.set(0, .006, 3); grid.material.transparent = true; grid.material.opacity = .48;
-  scene.add(grid);
-  // Distant columns and lintels give the stage parallax and depth.
-  for (const x of [-10, -7.5, 7.5, 10]) {
-    const column = mesh(scene, new THREE.CylinderGeometry(.32, .45, 4.6, 8), stone);
-    column.position.set(x, 2.25, -6);
-    for (const y of [.14, 4.45]) {
-      const cap = mesh(scene, cube, trim, [1.15, .25, 1.15]); cap.position.set(x, y, -6);
-    }
-  }
-  for (const x of [-8.75, 8.75]) {
-    const beam = mesh(scene, cube, stone, [3.6, .45, 1.1]); beam.position.set(x, 4.7, -6);
-  }
   for (const [color, intensity, pos, shadow] of [
     [0xffbd85, 2.4, [1, 7, 5], true], [0x5dbdff, 2.1, [-5, 4, -4], false],
     [0xff5264, 1.4, [5, 3, -3], false]
@@ -187,17 +142,25 @@ function makeFighter(role) {
 export function createArena3D(canvas) {
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   } catch { return null; }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+  renderer.setClearColor(0x000000, 0);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
   const scene = new THREE.Scene(); buildStage(scene);
   const camera = new THREE.OrthographicCamera(-7, 7, 3.2, -3.2, .1, 60);
-  camera.position.set(0, 4.4, 18); camera.lookAt(0, 1.65, 0);
+  const centerY = (309 - 190) / UNIT;
+  camera.position.set(0, centerY, 18); camera.lookAt(0, centerY, 0);
   const fighters = { hero: makeFighter('hero'), boss: makeFighter('boss') };
   for (const fighter of Object.values(fighters)) scene.add(fighter.root);
+  const groundShadows = Object.fromEntries(['hero', 'boss'].map(role => {
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32),
+      new THREE.MeshBasicMaterial({ color: 0x15131d, transparent: true, opacity: .7, depthWrite: false }));
+    shadow.scale.set(role === 'hero' ? 65 / UNIT : 76 / UNIT, 10 / UNIT, 1);
+    shadow.position.z = -.4; scene.add(shadow); return [role, shadow];
+  }));
   const trails = Object.fromEntries(['hero', 'boss'].map(role => [role, Array.from({ length: 6 }, () => {
     const p = mesh(scene, sphere, material(role === 'hero' ? 0x40cfff : 0xff4156, 0, .35,
       { emissive: role === 'hero' ? 0x159fff : 0xff1638, emissiveIntensity: 2, transparent: true }));
@@ -219,7 +182,8 @@ export function createArena3D(canvas) {
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (!width || !height) return;
     renderer.setSize(width, height, false);
-    const aspect = width / height, half = Math.max(3.2, 6.7 / aspect);
+    // Match the CSS background-size: cover crop of the 800 × 380 artwork.
+    const aspect = width / height, half = Math.min(380 / (2 * UNIT), 800 / (2 * UNIT * aspect));
     camera.left = -half * aspect; camera.right = half * aspect;
     camera.top = half; camera.bottom = -half; camera.updateProjectionMatrix();
   }
@@ -229,6 +193,7 @@ export function createArena3D(canvas) {
       for (const role of ['hero', 'boss']) {
         const frame = frames[role]; if (!frame) continue;
         const { fighter: f, motion } = frame, rig = fighters[role];
+        groundShadows[role].position.x = (f.x - 400) / UNIT;
         const bones = skeletonFor(f, { ...motion, role });
         const scale = fighterScale(role);
         const at = (p, z = 0) => point(p, f, role, z * scale);

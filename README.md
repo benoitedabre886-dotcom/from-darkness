@@ -57,7 +57,7 @@ const bones = skeletonFor({ action: 'kick', crouch: false, y: 0 }, {
 const hitbox = activeHitbox('kick', progress, bones); // null outside strike frames
 ```
 
-The Three.js renderer in `public/arena-3d.js` draws articulated 3D fighters, lighting, shadows and effects using the shared joint poses. The SVG renderer in `public/fighter-rig.js` is the fallback when WebGL is unavailable. `public/motion.js` supplies smoothed movement and timing. The server converts the hand or foot capsule to arena coordinates and checks it against the opponent's body capsules during the strike window. Small swept steps help prevent fast strikes from skipping a contact between ticks.
+The Three.js renderer in `public/arena-3d.js` draws articulated 3D fighters, lighting, shadows and effects using the shared joint poses. Both renderers use the original Temple of Dusk artwork in `public/arena.svg` as their background. The SVG renderer in `public/fighter-rig.js` is the fallback when WebGL is unavailable. `public/motion.js` supplies smoothed movement and timing. The server converts the hand or foot capsule to arena coordinates and checks it against the opponent's body capsules during the strike window. Small swept steps help prevent fast strikes from skipping a contact between ticks.
 
 ## Verification
 
