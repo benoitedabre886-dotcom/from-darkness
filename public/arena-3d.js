@@ -17,11 +17,11 @@ function limbVolume(profile) {
   geometry.computeVertexNormals();
   return geometry;
 }
-const upperArmVolume = limbVolume([[-.5,.69],[-.40,.93],[-.22,1.08],[.02,1.05],[.24,.90],[.42,.73],[.5,.65]]);
-const forearmVolume = limbVolume([[-.5,.73],[-.36,1.03],[-.16,1.10],[.08,.98],[.32,.76],[.5,.65]]);
-const thighVolume = limbVolume([[-.5,.76],[-.36,1.04],[-.13,1.13],[.10,1.04],[.32,.86],[.5,.72]]);
-const shinVolume = limbVolume([[-.5,.72],[-.31,1.02],[-.10,1.07],[.15,.86],[.36,.68],[.5,.64]]);
-const torsoVolume = limbVolume([[-.5,.72],[-.39,.80],[-.20,.79],[.02,.88],[.23,1.03],[.39,1.02],[.5,.62]]);
+const upperArmVolume = limbVolume([[-.5,.84],[-.43,.96],[-.30,1.08],[-.12,1.10],[.10,1.03],[.30,.91],[.43,.86],[.5,.84]]);
+const forearmVolume = limbVolume([[-.5,.84],[-.40,.98],[-.24,1.08],[-.05,1.06],[.16,.94],[.36,.83],[.5,.82]]);
+const thighVolume = limbVolume([[-.5,.91],[-.40,1.02],[-.24,1.12],[-.05,1.15],[.16,1.08],[.34,.96],[.5,.88]]);
+const shinVolume = limbVolume([[-.5,.84],[-.38,.98],[-.20,1.08],[.02,1.04],[.22,.91],[.40,.82],[.5,.80]]);
+const torsoVolume = limbVolume([[-.5,.78],[-.40,.87],[-.22,.91],[.02,1.02],[.23,1.08],[.39,1.04],[.5,.72]]);
 const hatCone = new THREE.ConeGeometry(1, 1, 8);
 const hatBrim = new THREE.CylinderGeometry(1, 1, 1, 8);
 const talonGeometry = new THREE.CylinderGeometry(.012, 1, 1, 10, 8);
@@ -150,7 +150,7 @@ function makeFighter(role) {
   };
   const cloak = cloth(root, mats.cloth);
   const torso = new THREE.Group(); root.add(torso);
-  mesh(torso, boss ? angular : torsoVolume, mats.body, boss ? [.30, .50, .23] : [.30, 1, .23]);
+  mesh(torso, torsoVolume, mats.body, boss ? [.35, .54, .27] : [.35, 1.04, .27]);
   mesh(torso, faceted, mats.armor, boss ? [.43, .34, .30] : [.34, .31, .25]).position.y = .18;
 
   // Layered silhouette details: a raised collar, articulated shoulder guards,
@@ -212,16 +212,17 @@ function makeFighter(role) {
   const limbs = {};
   for (const side of ['front', 'back']) {
     for (const [part, radius, mat] of [
-      ['UpperArm', boss ? .19 : .135, boss ? mats.body : mats.skin], ['Forearm', boss ? .15 : .11, mats.armor],
-      ['Hand', .085, mats.body], ['Thigh', boss ? .19 : .17, mats.body],
-      ['Shin', boss ? .15 : .125, boss ? mats.body : mats.armor], ['Foot', .10, boss ? mats.body : mats.dark]
+      ['UpperArm', boss ? .205 : .155, boss ? mats.body : mats.skin], ['Forearm', boss ? .165 : .125, boss ? mats.body : mats.skin],
+      ['Hand', .09, mats.body], ['Thigh', boss ? .205 : .185, mats.body],
+      ['Shin', boss ? .16 : .135, boss ? mats.body : mats.armor], ['Foot', .105, boss ? mats.body : mats.dark]
     ]) {
       const volumes = { UpperArm: upperArmVolume, Forearm: forearmVolume, Thigh: thighVolume, Shin: shinVolume };
-      const geometry = !boss && volumes[part] ? volumes[part] :
-        part === 'Foot' || part === 'Hand' ? (boss ? faceted : sphere) : taper;
+      const geometry = volumes[part] || (part === 'Foot' || part === 'Hand' ?
+        (boss ? faceted : sphere) : taper);
       const bone = mesh(root, geometry, mat);
-      const joint = mesh(root, sphere, mat);
-      limbs[side + part] = { bone, joint, radius };
+      // Articulation remains in the skeleton, but pivot balls are hidden.
+      // Soft overlapping muscle volumes form a continuous outer silhouette.
+      limbs[side + part] = { bone, radius };
     }
     const shoulder = mesh(root, boss ? faceted : sphere, mats.armor,
       boss ? [.27, .24, .27] : [.16, .13, .18]);
@@ -317,10 +318,23 @@ export function createArena3D(canvas) {
         // the simulation skeleton or any collision/hitbox coordinates.
         const breath = motion.reduced ? 0 : (motion.breath || 0);
         const impact = motion.reaction ? Math.max(0, 1 - motion.reaction.age / 420) : 0;
-        rig.torso.scale.set(scale * (1 + breath * .008), scale * (1 - breath * .006), scale);
-        rig.torso.position.x += (motion.reduced ? 0 : Math.sin(now / 1000 * 2.1) * .008 * scale);
+        const moving = motion.walkWeight || 0;
+        const phase = now / 1000;
+        // Personality is expressed as secondary render-only motion: the Hero
+        // stays light and alert; the Boss carries slower, heavier momentum.
+        const pulse = motion.reduced ? 0 : Math.sin(phase * (role === 'hero' ? 2.8 : 1.45));
+        rig.torso.scale.set(scale * (1 + breath * (role === 'hero' ? .010 : .006)),
+          scale * (1 - breath * (role === 'hero' ? .008 : .004)),
+          scale * (1 + (role === 'boss' ? .012 : .004) * pulse));
+        rig.torso.position.x += motion.reduced ? 0 :
+          Math.sin(phase * (role === 'hero' ? 2.6 : 1.3)) * (role === 'hero' ? .010 : .006) * scale;
+        rig.torso.rotation.z += motion.reduced ? 0 :
+          pulse * (role === 'hero' ? .012 : .006) + moving * Math.sin(motion.gait || 0) * (role === 'hero' ? .035 : .018);
+        rig.head.rotation.z += motion.reduced ? 0 :
+          Math.sin(phase * (role === 'hero' ? 2.8 : 1.45) + .7) * (role === 'hero' ? .012 : .006);
         rig.shoulderGuards.forEach(({ guard, rim, side }) => {
-          const lift = (motion.strike || 0) * .055 + impact * .025;
+          const lift = (motion.strike || 0) * .055 + impact * .025 +
+            (motion.reduced ? 0 : pulse * (role === 'hero' ? .008 : .014));
           guard.position.y = .22 + lift;
           rim.position.y = .12 + lift;
           guard.rotation.z = side * (motion.strike || 0) * -.12;
@@ -346,8 +360,15 @@ export function createArena3D(canvas) {
             limb.bone.position.copy(a).lerp(b, .5);
             limb.bone.quaternion.setFromUnitVectors(Y, direction.clone().normalize());
             limb.bone.scale.set(limb.radius * scale, direction.length() * .7, limb.radius * scale * .8);
-          } else align(limb.bone, a, b, limb.radius * scale, limb.radius * scale);
-          limb.joint.position.copy(a); limb.joint.scale.setScalar(limb.radius * scale * .88);
+          } else {
+            const direction = b.clone().sub(a);
+            const length = direction.length();
+            const axis = direction.normalize();
+            const overlap = Math.min(.11 * scale, length * .14);
+            align(limb.bone, a.clone().addScaledVector(axis, -overlap),
+              b.clone().addScaledVector(axis, overlap), limb.radius * scale * 1.04,
+              limb.radius * scale * 1.04);
+          }
           if (limb.cap) limb.cap.position.copy(a);
           if (limb.guard) align(limb.guard, a.clone().lerp(b, .20), a.clone().lerp(b, .82),
             limb.radius * scale * 1.08, limb.radius * scale * 1.08);
@@ -373,7 +394,8 @@ export function createArena3D(canvas) {
         } else if (motion.reduced) rig.clothLag = rig.clothVelocity = 0;
         rig.clothX = neck.x;
         updateCloth(rig.cloak, neck, hip, f.facing || 1, now / 1000,
-          role === 'hero' ? 1.1 : .82, -.21 * (f.facing || 1), rig.clothLag, motion.reduced);
+          role === 'hero' ? 1.1 : .82, -.21 * (f.facing || 1),
+          rig.clothLag + (motion.reduced ? 0 : pulse * (role === 'hero' ? .018 : .010)), motion.reduced);
         rig.cloak.object.visible = true;
         const target = f.shadow ? 1 : 0;
         rig.shadow += (target - rig.shadow) * (1 - Math.exp(-Math.max(0, dt) / 130));
