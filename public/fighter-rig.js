@@ -26,8 +26,8 @@ const OPEN_HAND = 'M-5 -5 Q0 -8 5 -7 L9 -13 Q12 -15 12 -11 L10 -6 18 -8 Q21 -8 1
 // Each shape lives in its bone's local coordinates, pointing along +X.
 // Layering keeps the rear limbs behind the silhouette's torso.
 export function createFighterRig(role) {
-  const root = element('g', { id: role + '-sprite', fill: role === 'hero' ? '#171927' : '#241721',
-    stroke: role === 'hero' ? '#49657c' : '#79505a', 'stroke-width': 1.4, 'stroke-linejoin': 'round' });
+  const root = element('g', { id: role + '-sprite', fill: role === 'hero' ? '#171927' : '#38232d',
+    stroke: role === 'hero' ? '#49657c' : '#9a6269', 'stroke-width': 1.4, 'stroke-linejoin': 'round' });
   const shapes = {};
   let mantle = null, ribbons = null;
   if (role === 'hero') {
@@ -47,8 +47,8 @@ export function createFighterRig(role) {
   }
   for (const side of ['front', 'back']) {
     for (const [part, length, a, b] of [
-      ['Thigh', LENGTHS.thigh, role === 'boss' ? 17 : 11, role === 'boss' ? 11 : 8],
-      ['Shin', LENGTHS.shin, role === 'boss' ? 11 : 8, 6],
+      ['Thigh', LENGTHS.thigh, role === 'boss' ? 19 : 11, role === 'boss' ? 13 : 8],
+      ['Shin', LENGTHS.shin, role === 'boss' ? 13 : 8, role === 'boss' ? 8 : 6],
       ['Foot', LENGTHS.foot, 6, 4],
       ['UpperArm', LENGTHS.upperArm, role === 'boss' ? 18 : 9, 7],
       ['Forearm', LENGTHS.forearm, role === 'boss' ? 11 : 8, 6],
@@ -56,14 +56,14 @@ export function createFighterRig(role) {
     ]) {
       const d = part === 'Thigh'
         ? (role === 'boss'
-          ? 'M-5 -16 Q10 -22 24 -14 Q36 -11 42 -7 Q48 0 40 9 Q25 17 11 19 Q-9 18 -5 -16Z'
+          ? 'M-8 -17 Q5 -24 19 -18 Q35 -15 43 -7 Q51 1 40 12 Q26 21 8 20 Q-10 16 -8 -17Z'
           : 'M-5 -10 Q10 -14 24 -10 Q35 -8 42 -6 Q47 0 40 8 Q25 12 11 12 Q-8 10 -5 -10Z')
         : part === 'Shin'
           ? (role === 'boss'
-            ? 'M-5 -9 Q7 -16 18 -13 Q29 -8 41 -6 Q46 0 39 7 Q25 8 14 13 Q2 15 -5 8Z'
+            ? 'M-7 -10 Q5 -18 17 -15 Q31 -10 42 -5 Q48 2 38 9 Q24 12 12 16 Q-5 14 -7 -10Z'
             : segment(length, a, b))
         : role === 'boss' && part === 'Hand'
-        ? 'M-6 -7 Q1 -11 8 -7 L16 -4 20 0 12 0 19 5 11 4 15 9 4 8 -6 5Z'
+        ? 'M-8 -8 Q0 -13 9 -8 L17 -5 24 -1 15 2 23 7 12 6 16 12 4 10 -8 5Z'
         : part === 'Foot'
           ? (role === 'boss'
             ? 'M-9 -7 Q-2 -13 8 -8 L16 -7 23 -10 22 -3 27 0 21 3 25 8 16 8 Q4 13 -8 8 Q-13 1 -9 -7Z'
@@ -122,12 +122,15 @@ export function createFighterRig(role) {
   }
   if (role === 'boss') {
     const torso = element('g');
-    // Raised back plates and a broad, sloping shoulder silhouette.
+    // Raw creature anatomy: a sloped neck, heavy rib cage and belly folds.
     torso.append(element('path', {
-      d: 'M-7 -16 Q5 -19 12 -20 L17 -31 20 -20 28 -22 34 -39 38 -24 45 -25 51 -42 55 -24 Q64 -12 57 2 Q60 17 50 27 Q36 26 22 16 Q7 20 -7 16 Q-15 0 -7 -16Z'
+      d: 'M-13 -18 Q-4 -25 11 -22 Q24 -29 39 -22 Q54 -18 60 -5 Q66 10 53 22 Q40 29 22 20 Q5 26 -12 15 Q-20 1 -13 -18Z',
+      fill: '#493039', stroke: '#9a6269', 'stroke-width': 1.5
     }));
-    torso.append(element('path', { d: 'M5 -17 L14 -23 20 -19 29 -26 35 -22 44 -30 48 -26',
-      fill: 'none', stroke: '#9a3042', 'stroke-width': 2 }));
+    torso.append(element('path', { d: 'M-4 -12 Q8 -18 20 -12 M-8 -3 Q8 -9 23 -3 M-5 7 Q10 1 25 8',
+      fill: 'none', stroke: '#70434e', 'stroke-width': 2 }));
+    torso.append(element('path', { d: 'M26 -17 Q36 -10 43 0 L36 17',
+      fill: 'none', stroke: '#a16a6b', 'stroke-width': 1.4 }));
     shapes.torso = torso;
   } else {
     const torso = element('g');
@@ -142,9 +145,13 @@ export function createFighterRig(role) {
   }
   const head = element('g');
   if (role === 'boss') {
-    head.append(element('path', { d: 'M-17 -8 L-12 -15 Q-3 -17 6 -12 L24 -22 17 -9 29 -13 15 1 Q17 9 9 13 L5 18 0 14 -5 17 -10 10 -16 7Z' }));
-    head.append(element('path', { d: 'M8 8 L2 11 6 6Z', fill: '#ff4356', stroke: 'none' }));
-    head.append(element('path', { d: 'M-7 11 L-3 17 0 11 4 16 7 10', fill: 'none', stroke: '#ad4352' }));
+    head.append(element('path', { d: 'M-19 -7 L-13 -17 Q-2 -21 7 -13 L15 -19 13 -9 30 -6 23 2 18 7 14 15 3 17 -5 12 -14 9Z',
+      fill: '#493039', stroke: '#a16a6b', 'stroke-width': 1.5 }));
+    head.append(element('path', { d: 'M9 -10 L26 -7 35 -1 24 4 13 1Z', fill: '#76505a', stroke: '#a16a6b' }));
+    head.append(element('path', { d: 'M11 7 L18 9 15 13 7 12Z', fill: '#ff4356', stroke: 'none' }));
+    head.append(element('path', { d: 'M-8 11 L-3 18 0 11 4 17 8 9', fill: 'none', stroke: '#d0a08c', 'stroke-width': 1.5 }));
+    head.append(element('path', { d: 'M-10 -14 Q-18 -28 -13 -37 Q-4 -29 -3 -17 M7 -14 Q15 -28 25 -30 Q22 -16 15 -9',
+      fill: '#806e64', stroke: '#b08b7c', 'stroke-width': 1.5 }));
   } else {
     ribbons = element('g', { fill: '#ad5036', stroke: '#d77a50', 'stroke-width': 1 });
     ribbons.append(element('path', { d: 'M9 -9 Q7 -23 15 -36 L21 -49 Q10 -46 4 -36 Q-1 -24 3 -10Z' }));
@@ -176,7 +183,7 @@ export function renderFighterRig(rig, fighter, motion) {
   // Keep the SVG fallback alive with the same character-specific secondary
   // motion as the 3D renderer, without altering any articulated joint pose.
   const time = motion.reduced ? 0 : (motion.breath || 0);
-  const bob = rig.role === 'hero' ? Math.sin(time * 2.8) * 1.1 : Math.sin(time * 1.45) * .55;
+  const bob = rig.role === 'hero' ? Math.sin(time * 2.8) * 1.1 : Math.sin(time * 1.45) * .35;
   transform(rig.root, 'translate(0 ' + fmt(bob) + ')');
   if (rig.mantle) {
     const sway = (motion.breath || 0) * 1.5 +
