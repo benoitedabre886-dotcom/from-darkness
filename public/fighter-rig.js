@@ -173,6 +173,11 @@ export function createFighterRig(role) {
 
 export function renderFighterRig(rig, fighter, motion) {
   const bones = skeletonFor(fighter, { ...motion, role: rig.role });
+  // Keep the SVG fallback alive with the same character-specific secondary
+  // motion as the 3D renderer, without altering any articulated joint pose.
+  const time = motion.reduced ? 0 : (motion.breath || 0);
+  const bob = rig.role === 'hero' ? Math.sin(time * 2.8) * 1.1 : Math.sin(time * 1.45) * .55;
+  transform(rig.root, 'translate(0 ' + fmt(bob) + ')');
   if (rig.mantle) {
     const sway = (motion.breath || 0) * 1.5 +
       Math.sin(motion.gait || 0) * (motion.walkWeight || 0) * 3 +
