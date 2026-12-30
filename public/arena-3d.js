@@ -152,6 +152,29 @@ function makeFighter(role) {
   const torso = new THREE.Group(); root.add(torso);
   mesh(torso, boss ? angular : torsoVolume, mats.body, boss ? [.30, .50, .23] : [.30, 1, .23]);
   mesh(torso, faceted, mats.armor, boss ? [.43, .34, .30] : [.34, .31, .25]).position.y = .18;
+
+  // Layered silhouette details: a raised collar, articulated shoulder guards,
+  // segmented abdominal plates and a weighted waist guard.
+  const collar = mesh(torso, new THREE.TorusGeometry(.19, .045, 8, 24), mats.trim);
+  collar.rotation.x = Math.PI / 2; collar.position.set(0, .43, 0);
+  const shoulderGuards = [-1, 1].map(side => {
+    const guard = mesh(torso, boss ? faceted : sphere, mats.armor,
+      boss ? [.25, .20, .25] : [.19, .14, .22]);
+    guard.position.set(side * .30, .22, .015);
+    const rim = mesh(torso, sphere, mats.trim, [.16, .035, .18]);
+    rim.position.set(side * .30, .12, .035);
+    return { guard, rim, side };
+  });
+  const abdomen = [-1, 0, 1].map((offset, i) => {
+    const plate = mesh(torso, faceted, i === 1 ? mats.armor : mats.dark,
+      [.19 - Math.abs(offset) * .025, .075, .205]);
+    plate.position.set(0, -.10 - i * .105, .015);
+    return plate;
+  });
+  const waist = mesh(torso, cylinder, mats.dark, [.31, .085, .245]);
+  waist.position.y = -.34;
+  const buckle = mesh(torso, faceted, mats.glow, [.075, .075, .035]);
+  buckle.position.set(0, -.34, .255);
   for (const z of [-1, 1]) {
     const plate = mesh(torso, chestPlate, mats.armor); plate.position.z = z * .20;
     const inset = mesh(torso, insetPlate, boss ? mats.dark : mats.armor);
@@ -222,6 +245,7 @@ function makeFighter(role) {
   const baseColors = Object.values(mats).map(m => ({ m, color: m.color.clone(),
     opacity: m.opacity, transparent: m.transparent, emissive: m.emissive.clone(), intensity: m.emissiveIntensity }));
   return { root, torso, head, limbs, cloak, aura, particles, baseColors, shadow: 0,
+    shoulderGuards, collar, abdomen, buckle,
     clothX: null, clothLag: 0, clothVelocity: 0 };
 }
 
@@ -289,7 +313,20 @@ export function createArena3D(canvas) {
         const twist = (f.facing || 1) * ((motion.strike || 0) * .20 +
           Math.sin((motion.gait || 0) * 2) * (motion.walkWeight || 0) * .09);
         rig.torso.rotateY(twist);
-        rig.torso.scale.setScalar(scale);
+        // Small inertial body motion follows the authored pose without changing
+        // the simulation skeleton or any collision/hitbox coordinates.
+        const breath = motion.reduced ? 0 : (motion.breath || 0);
+        const impact = motion.reaction ? Math.max(0, 1 - motion.reaction.age / 420) : 0;
+        rig.torso.scale.set(scale * (1 + breath * .008), scale * (1 - breath * .006), scale);
+        rig.torso.position.x += (motion.reduced ? 0 : Math.sin(now / 1000 * 2.1) * .008 * scale);
+        rig.shoulderGuards.forEach(({ guard, rim, side }) => {
+          const lift = (motion.strike || 0) * .055 + impact * .025;
+          guard.position.y = .22 + lift;
+          rim.position.y = .12 + lift;
+          guard.rotation.z = side * (motion.strike || 0) * -.12;
+        });
+        rig.collar.rotation.z = (motion.strike || 0) * .08;
+        rig.buckle.rotation.y = Math.sin(now / 1000 * 1.8) * .08;
         rig.head.position.copy(head); rig.head.scale.setScalar(scale);
         if (role === 'boss') {
           rig.head.position.x += (f.facing || 1) * .07 * scale;
@@ -336,8 +373,8 @@ export function createArena3D(canvas) {
         } else if (motion.reduced) rig.clothLag = rig.clothVelocity = 0;
         rig.clothX = neck.x;
         updateCloth(rig.cloak, neck, hip, f.facing || 1, now / 1000,
-          role === 'hero' ? 1.1 : .5, -.21 * (f.facing || 1), rig.clothLag, motion.reduced);
-        rig.cloak.object.visible = role === 'hero';
+          role === 'hero' ? 1.1 : .82, -.21 * (f.facing || 1), rig.clothLag, motion.reduced);
+        rig.cloak.object.visible = true;
         const target = f.shadow ? 1 : 0;
         rig.shadow += (target - rig.shadow) * (1 - Math.exp(-Math.max(0, dt) / 130));
         for (const entry of rig.baseColors) {
