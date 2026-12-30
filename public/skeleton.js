@@ -151,7 +151,23 @@ export function poseAngles(fighter = {}, motion = {}) {
     base.head -= Math.sin(phase * 2) * 2.5 * walk;
     base.torso += Math.sin(phase * 2) * 1.8 * walk;
   }
-  base.torso += (motion.breath || 0) * 1.2;
+  base.torso += (motion.breath || 0) * (motion.role === 'boss' ? 1.5 : 1.9);
+  // Subtle coordinated shoulder/head/hip motion makes attacks feel weighted.
+  // These envelopes are presentation-only; strike frames and joint lengths stay fixed.
+  const anticipation = clamp(motion.anticipation || 0, 0, 1);
+  const follow = clamp(motion.followThrough || 0, 0, 1);
+  if (anticipation) {
+    base.torso -= anticipation * (motion.role === 'boss' ? 4.5 : 3.2);
+    base.head += anticipation * 2.5;
+    base.backArm -= anticipation * 5;
+    base.frontArm += anticipation * 3;
+  }
+  if (follow) {
+    base.torso += follow * (motion.role === 'boss' ? 3.8 : 2.8);
+    base.head -= follow * 1.8;
+    base.backArm += follow * 4;
+    base.frontElbow -= follow * 3;
+  }
   base = mix(base, GUARD, clamp(motion.guard || 0, 0, 1) * (1 - crouch * .5));
   const name = fighter.action;
   if (TRACKS[name]) {

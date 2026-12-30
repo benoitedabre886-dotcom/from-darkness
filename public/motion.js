@@ -100,8 +100,14 @@ export function updateRig(rig, fighter, now, dt, reduced = false, position = nul
   rig.breath = (rig.breath + clamp(dt, 0, 50) * .0028) % (Math.PI * 2);
   const progress = fighter.action && fighter.actionEnd > fighter.actionStart
     ? (now - fighter.actionStart) / (fighter.actionEnd - fighter.actionStart) : 0;
+  const attacking = Boolean(fighter.action);
+  // Secondary animation envelopes are visual only: they add a readable
+  // wind-up and delayed recovery without changing action timing or hitboxes.
+  const anticipation = attacking ? Math.sin(Math.PI * ease(clamp(progress / .44, 0, 1))) : 0;
+  const followThrough = attacking ? Math.sin(Math.PI * ease(clamp((progress - .46) / .54, 0, 1))) : 0;
   return {
-    strike: attackEnvelope(progress),
+    strike: attackEnvelope(progress), anticipation: reduced ? 0 : anticipation,
+    followThrough: reduced ? 0 : followThrough,
     walk: reduced ? 0 : Math.sin(rig.gait) * 13 * rig.walk,
     breath: reduced ? 0 : Math.sin(rig.breath),
     reduced, landing: reduced ? 0 : landingWeight(fighter.landedAt, now),
