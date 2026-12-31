@@ -363,27 +363,30 @@ export function createArena3D(canvas) {
           const steps = Math.max(3, Math.ceil(a.distanceTo(b) / .20));
           for (let i = 0; i <= steps; i++) addVolume(a.clone().lerp(b, i / steps), strength);
         };
-        addCapsule(hip, neck, role === 'boss' ? 1.72 : 1.42);
-        addVolume(hip, role === 'boss' ? 1.78 : 1.48);
-        addVolume(neck, 1.24);
-        addCapsule(neck, at(bones.head.a), 1.12);
+        // Keep the torso substantial, but use smaller limb fields. The former
+        // high-strength, densely sampled balls overlapped far beyond each bone
+        // and inflated the whole fighter into a featureless mass.
+        addCapsule(hip, neck, role === 'boss' ? 1.02 : .82);
+        addVolume(hip, role === 'boss' ? 1.10 : .88);
+        addVolume(neck, .72);
+        addCapsule(neck, at(bones.head.a), .62);
         for (const name of Object.keys(rig.limbs)) {
           const bone = bones[name], front = name.startsWith('front');
           const a = at(bone.a, front ? .13 : -.13), b = at(bone.b, front ? .13 : -.13);
           const isArm = name.includes('Arm') || name.includes('Forearm') || name.includes('Hand');
           const isFoot = name.endsWith('Foot');
-          const strength = role === 'boss' ? (isArm ? 1.48 : 1.38) : (isArm ? 1.20 : 1.25);
+          const strength = role === 'boss' ? (isArm ? .54 : .48) : (isArm ? .38 : .42);
           addCapsule(a, b, isFoot ? strength * .88 : strength);
-          addVolume(a, strength * 1.08);
-          addVolume(b, strength * 1.08);
+          addVolume(a, strength * 1.12);
+          addVolume(b, strength * 1.12);
         }
-        // Blend the shoulder and hip junctions into the torso instead of
-        // leaving separate pivot-like bulges at the limb roots.
+        // Slightly fuller shoulder and hip roots create smooth transitions,
+        // without swelling the chest into the limbs.
         for (const side of ['front', 'back']) {
           addVolume(at(bones[side + 'UpperArm'].a, side === 'front' ? .13 : -.13),
-            role === 'boss' ? 1.62 : 1.30);
+            role === 'boss' ? .82 : .58);
           addVolume(at(bones[side + 'Thigh'].a, side === 'front' ? .13 : -.13),
-            role === 'boss' ? 1.55 : 1.30);
+            role === 'boss' ? .78 : .56);
         }
         rig.anatomy.update();
 
