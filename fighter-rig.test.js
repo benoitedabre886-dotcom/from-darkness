@@ -136,7 +136,10 @@ test('silhouette rendering creates and transforms every joint for both fighters'
     for (const role of ['hero', 'boss']) {
       const rig = createFighterRig(role);
       const bones = renderFighterRig(rig, { action: 'kick' }, { progress: .5 });
-      assert.equal(rig.root.children.length, Object.keys(bones).length + (role === 'hero' ? 1 : 0));
+      // The continuous silhouette is an additional root child; assert its presence
+      // directly instead of relying on the old articulated-shape child count.
+      assert.ok(rig.root.children.includes(rig.bodyPath));
+      assert.ok(rig.bodyPath.attrs.d && rig.bodyPath.attrs.d.length > 0);
       for (const name of Object.keys(bones)) assert.ok(rig.shapes[name].attrs.transform);
       assert.equal(rig.shapes.head.children.length, role === 'boss' ? 5 : 7);
       if (role === 'hero') {
