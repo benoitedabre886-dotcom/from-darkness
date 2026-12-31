@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
 import { skeletonFor, worldPoint, fighterScale } from './skeleton.js';
 
 // The simulation remains in arena coordinates. This renderer maps those
@@ -150,13 +151,20 @@ function makeFighter(role) {
   };
   const cloak = cloth(root, mats.cloth);
   const torso = new THREE.Group(); root.add(torso);
+  let torsoBody = null;
+  const anatomy = new MarchingCubes(28, mats.body, false, false);
+  anatomy.isolation = 80;
+  anatomy.scale.set(4.4, 4.8, 2.8);
+  anatomy.position.z = 0;
+  anatomy.frustumCulled = false;
+  root.add(anatomy);
   const shoulderGuards = [];
   const abdomen = [];
   let collar = null, buckle = null;
   if (boss) {
     // A raw, creature-like torso: broad rib cage, heavy belly and organic muscle
     // masses. No plates, straps, collar, waist pieces or manufactured armour.
-    mesh(torso, torsoVolume, mats.body, [.49, .78, .39]);
+    torsoBody = mesh(torso, torsoVolume, mats.body, [.49, .78, .39]);
     mesh(torso, sphere, mats.skin, [.39, .43, .34]).position.set(0, -.18, .025);
     for (const side of [-1, 1]) {
       const pectoral = mesh(torso, sphere, mats.skin, [.27, .25, .18]);
@@ -176,7 +184,7 @@ function makeFighter(role) {
       rib.rotation.z = side * -.28;
     }
   } else {
-    mesh(torso, torsoVolume, mats.body, [.35, 1.04, .27]);
+    torsoBody = mesh(torso, torsoVolume, mats.body, [.35, 1.04, .27]);
     mesh(torso, faceted, mats.armor, [.34, .31, .25]).position.y = .18;
     collar = mesh(torso, new THREE.TorusGeometry(.19, .045, 8, 24), mats.trim);
     collar.rotation.x = Math.PI / 2; collar.position.set(0, .43, 0);
@@ -246,12 +254,14 @@ function makeFighter(role) {
       const geometry = volumes[part] || (part === 'Foot' || part === 'Hand' ?
         (boss ? faceted : sphere) : taper);
       const bone = mesh(root, geometry, mat);
+      bone.visible = false;
       // Articulation remains in the skeleton, but pivot balls are hidden.
       // Soft overlapping muscle volumes form a continuous outer silhouette.
       limbs[side + part] = { bone, radius };
     }
     const shoulder = mesh(root, sphere, boss ? mats.body : mats.armor,
       boss ? [.27, .25, .26] : [.16, .13, .18]);
+    shoulder.visible = false;
     limbs[side + 'UpperArm'].cap = shoulder;
     if (boss) {
       for (const part of ['Foot', 'Hand']) {
@@ -263,6 +273,7 @@ function makeFighter(role) {
       limbs[side + 'Hand'].knuckles = Array.from({ length: 4 }, () => mesh(root, faceted, mats.body));
     }
   }
+  if (torsoBody) torsoBody.visible = false;
   const aura = new THREE.PointLight(boss ? 0xff2747 : 0x32cfff, 0, 3);
   root.add(aura);
   const particles = Array.from({ length: 12 }, () => {
@@ -271,7 +282,7 @@ function makeFighter(role) {
   });
   const baseColors = Object.values(mats).map(m => ({ m, color: m.color.clone(),
     opacity: m.opacity, transparent: m.transparent, emissive: m.emissive.clone(), intensity: m.emissiveIntensity }));
-  return { root, torso, head, limbs, cloak, aura, particles, baseColors, shadow: 0,
+  return { root, torso, torsoBody, anatomy, head, limbs, cloak, aura, particles, baseColors, shadow: 0,
     shoulderGuards, collar, abdomen, buckle,
     clothX: null, clothLag: 0, clothVelocity: 0 };
 }
@@ -335,6 +346,36 @@ export function createArena3D(canvas) {
         const scale = fighterScale(role) * (role === 'boss' ? 1.20 : 1);
         const at = (p, z = 0) => point(p, f, role, z * scale);
         const hip = at(bones.torso.a), neck = at(bones.torso.b), head = at(bones.head.b);
+        // One continuously remeshed implicit surface replaces the old visible
+        // torso/limb sticks. Bone positions still come from the gameplay rig;
+        // metaballs blend across shoulders, elbows, hips and knees each frame.
+        const anatomyCenter = hip.clone().lerp(neck, .48);
+        rig.anatomy.position.copy(anatomyCenter);
+        rig.anatomy.reset();
+        const addVolume = (p, strength = 1.15) => {
+          const x = (p.x - anatomyCenter.x) / 4.4 + .5;
+          const y = (p.y - anatomyCenter.y) / 4.8 + .5;
+          const z = (p.z - anatomyCenter.z) / 2.8 + .5;
+          if (x > .04 && x < .96 && y > .04 && y < .96 && z > .04 && z < .96)
+            rig.anatomy.addBall(x, y, z, strength, 12);
+        };
+        addVolume(hip, 1.55);
+        addVolume(hip.clone().lerp(neck, .28), 1.55);
+        addVolume(hip.clone().lerp(neck, .58), 1.45);
+        addVolume(neck, 1.20);
+        for (const name of Object.keys(rig.limbs)) {
+          const bone = bones[name], front = name.startsWith('front');
+          const a = at(bone.a, front ? .13 : -.13), b = at(bone.b, front ? .13 : -.13);
+          const middle = a.clone().lerp(b, .5);
+          const isArm = name.includes('Arm') || name.includes('Forearm') || name.includes('Hand');
+          const isFoot = name.endsWith('Foot');
+          const strength = role === 'boss' ? (isArm ? 1.42 : 1.32) : (isArm ? 1.12 : 1.18);
+          addVolume(a, strength);
+          addVolume(middle, strength);
+          addVolume(b, isFoot ? .95 : strength);
+        }
+        rig.anatomy.update();
+
         rig.torso.position.copy(hip).lerp(neck, .5);
         rig.torso.quaternion.setFromUnitVectors(Y, neck.clone().sub(hip).normalize());
         const twist = (f.facing || 1) * ((motion.strike || 0) * .20 +
