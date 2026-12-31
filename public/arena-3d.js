@@ -136,10 +136,10 @@ function updateCloth(sheet, shoulder, hip, facing, time, length, depth, lag, red
 function makeFighter(role) {
   const boss = role === 'boss', root = new THREE.Group();
   const mats = {
-    body: material(boss ? 0x30272b : 0x22272b, .18, .64, { map: weave }),
-    skin: material(0x986c53, .02, .63),
-    armor: material(boss ? 0x49343a : 0x28535a, .48, .40, { flatShading: true }),
-    trim: material(boss ? 0x874b3b : 0xb3623d, .40, .45, { flatShading: true }),
+    body: material(boss ? 0x493039 : 0x22272b, boss ? .02 : .18, boss ? .88 : .64, { map: weave, bumpMap: boss ? weave : null, bumpScale: boss ? .035 : 0 }),
+    skin: material(boss ? 0x76505a : 0x986c53, .02, .82, { flatShading: boss }),
+    armor: material(0x28535a, .48, .40, { flatShading: true }),
+    trim: material(0xb3623d, .40, .45, { flatShading: true }),
     dark: material(0x16191d, .22, .52, { flatShading: true }),
     glow: material(boss ? 0xff384e : 0x46dfff, .2, .28,
       { emissive: boss ? 0xff183a : 0x16bfff, emissiveIntensity: 1.8 }),
@@ -150,61 +150,87 @@ function makeFighter(role) {
   };
   const cloak = cloth(root, mats.cloth);
   const torso = new THREE.Group(); root.add(torso);
-  mesh(torso, torsoVolume, mats.body, boss ? [.35, .54, .27] : [.35, 1.04, .27]);
-  mesh(torso, faceted, mats.armor, boss ? [.43, .34, .30] : [.34, .31, .25]).position.y = .18;
-
-  // Layered silhouette details: a raised collar, articulated shoulder guards,
-  // segmented abdominal plates and a weighted waist guard.
-  const collar = mesh(torso, new THREE.TorusGeometry(.19, .045, 8, 24), mats.trim);
-  collar.rotation.x = Math.PI / 2; collar.position.set(0, .43, 0);
-  const shoulderGuards = [-1, 1].map(side => {
-    const guard = mesh(torso, boss ? faceted : sphere, mats.armor,
-      boss ? [.25, .20, .25] : [.19, .14, .22]);
-    guard.position.set(side * .30, .22, .015);
-    const rim = mesh(torso, sphere, mats.trim, [.16, .035, .18]);
-    rim.position.set(side * .30, .12, .035);
-    return { guard, rim, side };
-  });
-  const abdomen = [-1, 0, 1].map((offset, i) => {
-    const plate = mesh(torso, faceted, i === 1 ? mats.armor : mats.dark,
-      [.19 - Math.abs(offset) * .025, .075, .205]);
-    plate.position.set(0, -.10 - i * .105, .015);
-    return plate;
-  });
-  const waist = mesh(torso, cylinder, mats.dark, [.31, .085, .245]);
-  waist.position.y = -.34;
-  const buckle = mesh(torso, faceted, mats.glow, [.075, .075, .035]);
-  buckle.position.set(0, -.34, .255);
-  for (const z of [-1, 1]) {
-    const plate = mesh(torso, chestPlate, mats.armor); plate.position.z = z * .20;
-    const inset = mesh(torso, insetPlate, boss ? mats.dark : mats.armor);
-    inset.position.z = z * .235;
-    const line = [vec(-.13, .19, z * .262), vec(-.04, .08, z * .262), vec(.13, .18, z * .262)];
-    for (let i = 0; i < line.length - 1; i++) {
-      const engraving = mesh(torso, cylinder, mats.etch);
-      align(engraving, line[i], line[i + 1], .009);
+  const shoulderGuards = [];
+  const abdomen = [];
+  let collar = null, buckle = null;
+  if (boss) {
+    // A raw, creature-like torso: broad rib cage, heavy belly and organic muscle
+    // masses. No plates, straps, collar, waist pieces or manufactured armour.
+    mesh(torso, torsoVolume, mats.body, [.49, .78, .39]);
+    mesh(torso, sphere, mats.skin, [.39, .43, .34]).position.set(0, -.18, .025);
+    for (const side of [-1, 1]) {
+      const pectoral = mesh(torso, sphere, mats.skin, [.27, .25, .18]);
+      pectoral.position.set(side * .22, .23, .25);
+      const shoulderMass = mesh(torso, sphere, mats.body, [.27, .30, .29]);
+      shoulderMass.position.set(side * .39, .31, 0);
     }
-  }
-  mesh(torso, cylinder, mats.trim, [.27, .10, .23]).position.y = -.28;
-  if (boss) for (let i = 0; i < 3; i++) {
-    const spike = mesh(torso, cone, mats.trim, [.09, .31, .09]);
-    spike.position.set(-.29, -.12 + i * .19, -.10); spike.rotation.z = 1.1;
+    // Irregular bony ridges grow from the creature's back, not from armour.
+    for (let i = 0; i < 5; i++) {
+      const ridge = mesh(torso, cone, mats.horn, [.075 + (i % 2) * .025, .24 + (i % 2) * .07, .075]);
+      ridge.position.set(-.20 + i * .10, .48 - i * .12, -.29);
+      ridge.rotation.z = -.28;
+    }
+    for (const side of [-1, 1]) {
+      const rib = mesh(torso, sphere, mats.body, [.065, .24, .09]);
+      rib.position.set(side * .32, -.06, .20);
+      rib.rotation.z = side * -.28;
+    }
+  } else {
+    mesh(torso, torsoVolume, mats.body, [.35, 1.04, .27]);
+    mesh(torso, faceted, mats.armor, [.34, .31, .25]).position.y = .18;
+    collar = mesh(torso, new THREE.TorusGeometry(.19, .045, 8, 24), mats.trim);
+    collar.rotation.x = Math.PI / 2; collar.position.set(0, .43, 0);
+    for (const side of [-1, 1]) {
+      const guard = mesh(torso, sphere, mats.armor, [.19, .14, .22]);
+      guard.position.set(side * .30, .22, .015);
+      const rim = mesh(torso, sphere, mats.trim, [.16, .035, .18]);
+      rim.position.set(side * .30, .12, .035);
+      shoulderGuards.push({ guard, rim, side });
+    }
+    for (let i = 0; i < 3; i++) {
+      const plate = mesh(torso, faceted, i === 1 ? mats.armor : mats.dark, [.19, .075, .205]);
+      plate.position.set(0, -.10 - i * .105, .015); abdomen.push(plate);
+    }
+    const waist = mesh(torso, cylinder, mats.dark, [.31, .085, .245]);
+    waist.position.y = -.34;
+    buckle = mesh(torso, faceted, mats.glow, [.075, .075, .035]);
+    buckle.position.set(0, -.34, .255);
+    for (const z of [-1, 1]) {
+      const plate = mesh(torso, chestPlate, mats.armor); plate.position.z = z * .20;
+      const inset = mesh(torso, insetPlate, mats.armor); inset.position.z = z * .235;
+      const line = [vec(-.13, .19, z * .262), vec(-.04, .08, z * .262), vec(.13, .18, z * .262)];
+      for (let i = 0; i < line.length - 1; i++) {
+        const engraving = mesh(torso, cylinder, mats.etch);
+        align(engraving, line[i], line[i + 1], .009);
+      }
+    }
+    mesh(torso, cylinder, mats.trim, [.27, .10, .23]).position.y = -.28;
   }
   const head = new THREE.Group(); root.add(head);
   if (!boss) {
     const neck = mesh(head, cylinder, mats.skin, [.105, .26, .105]);
     neck.position.y = -.20;
-  }
-  mesh(head, boss ? faceted : sphere, boss ? mats.body : mats.skin,
-    boss ? [.26, .30, .24] : [.21, .25, .20]);
-  mesh(head, faceted, mats.armor, [.13, .18, .19]).position.set(.13, -.04, 0);
-  mesh(head, sphere, mats.glow, [.035, .045, .14]).position.set(.23, .035, 0);
-  if (boss) {
-    for (const z of [-.14, .14]) {
-      const horn = mesh(head, cone, mats.trim, [.08, .34, .08]);
-      horn.position.set(-.12, .23, z); horn.rotation.z = .5;
-    }
+    mesh(head, sphere, mats.skin, [.21, .25, .20]);
+    mesh(head, faceted, mats.armor, [.13, .18, .19]).position.set(.13, -.04, 0);
+    mesh(head, sphere, mats.glow, [.035, .045, .14]).position.set(.23, .035, 0);
   } else {
+    // Long, predatory skull with a projecting muzzle, heavy jaw and swept horns.
+    mesh(head, sphere, mats.body, [.30, .31, .25]).position.set(-.035, .035, 0);
+    mesh(head, sphere, mats.skin, [.28, .17, .22]).position.set(.18, -.105, .015);
+    mesh(head, sphere, mats.body, [.23, .13, .21]).position.set(.13, -.22, .015);
+    mesh(head, sphere, mats.dark, [.16, .075, .16]).position.set(.31, -.16, .02);
+    for (const z of [-.17, .17]) {
+      const eye = mesh(head, sphere, mats.glow, [.045, .055, .045]);
+      eye.position.set(.13, .10, z);
+      const brow = mesh(head, sphere, mats.body, [.15, .075, .09]);
+      brow.position.set(.12, .17, z);
+      const horn = mesh(head, cone, mats.horn, [.095, .40, .09]);
+      horn.position.set(-.12, .27, z); horn.rotation.z = .48;
+      const fang = mesh(head, cone, mats.horn, [.035, .12, .035]);
+      fang.position.set(.27, -.19, z * .72); fang.rotation.z = Math.PI;
+    }
+  }
+  if (!boss) {
     const brim = mesh(head, hatBrim, mats.dark, [.49, .035, .49]); brim.position.y = .16;
     const hat = mesh(head, hatCone, mats.dark, [.34, .31, .34]); hat.position.y = .32;
     const band = mesh(head, hatBrim, mats.trim, [.32, .045, .32]); band.position.y = .19;
@@ -212,9 +238,9 @@ function makeFighter(role) {
   const limbs = {};
   for (const side of ['front', 'back']) {
     for (const [part, radius, mat] of [
-      ['UpperArm', boss ? .205 : .155, boss ? mats.body : mats.skin], ['Forearm', boss ? .165 : .125, boss ? mats.body : mats.skin],
-      ['Hand', .09, mats.body], ['Thigh', boss ? .205 : .185, mats.body],
-      ['Shin', boss ? .16 : .135, boss ? mats.body : mats.armor], ['Foot', .105, boss ? mats.body : mats.dark]
+      ['UpperArm', boss ? .255 : .155, boss ? mats.body : mats.skin], ['Forearm', boss ? .205 : .125, boss ? mats.body : mats.skin],
+      ['Hand', boss ? .13 : .09, boss ? mats.skin : mats.body], ['Thigh', boss ? .255 : .185, mats.body],
+      ['Shin', boss ? .195 : .135, boss ? mats.body : mats.armor], ['Foot', boss ? .13 : .105, boss ? mats.body : mats.dark]
     ]) {
       const volumes = { UpperArm: upperArmVolume, Forearm: forearmVolume, Thigh: thighVolume, Shin: shinVolume };
       const geometry = volumes[part] || (part === 'Foot' || part === 'Hand' ?
@@ -224,8 +250,8 @@ function makeFighter(role) {
       // Soft overlapping muscle volumes form a continuous outer silhouette.
       limbs[side + part] = { bone, radius };
     }
-    const shoulder = mesh(root, boss ? faceted : sphere, mats.armor,
-      boss ? [.27, .24, .27] : [.16, .13, .18]);
+    const shoulder = mesh(root, sphere, boss ? mats.body : mats.armor,
+      boss ? [.27, .25, .26] : [.16, .13, .18]);
     limbs[side + 'UpperArm'].cap = shoulder;
     if (boss) {
       for (const part of ['Foot', 'Hand']) {
@@ -306,7 +332,7 @@ export function createArena3D(canvas) {
         const { fighter: f, motion } = frame, rig = fighters[role];
         groundShadows[role].position.x = (f.x - 400) / UNIT;
         const bones = skeletonFor(f, { ...motion, role });
-        const scale = fighterScale(role);
+        const scale = fighterScale(role) * (role === 'boss' ? 1.20 : 1);
         const at = (p, z = 0) => point(p, f, role, z * scale);
         const hip = at(bones.torso.a), neck = at(bones.torso.b), head = at(bones.head.b);
         rig.torso.position.copy(hip).lerp(neck, .5);
@@ -339,8 +365,8 @@ export function createArena3D(canvas) {
           rim.position.y = .12 + lift;
           guard.rotation.z = side * (motion.strike || 0) * -.12;
         });
-        rig.collar.rotation.z = (motion.strike || 0) * .08;
-        rig.buckle.rotation.y = Math.sin(now / 1000 * 1.8) * .08;
+        if (rig.collar) rig.collar.rotation.z = (motion.strike || 0) * .08;
+        if (rig.buckle) rig.buckle.rotation.y = Math.sin(now / 1000 * 1.8) * .08;
         rig.head.position.copy(head); rig.head.scale.setScalar(scale);
         if (role === 'boss') {
           rig.head.position.x += (f.facing || 1) * .07 * scale;
@@ -394,9 +420,9 @@ export function createArena3D(canvas) {
         } else if (motion.reduced) rig.clothLag = rig.clothVelocity = 0;
         rig.clothX = neck.x;
         updateCloth(rig.cloak, neck, hip, f.facing || 1, now / 1000,
-          role === 'hero' ? 1.1 : .82, -.21 * (f.facing || 1),
-          rig.clothLag + (motion.reduced ? 0 : pulse * (role === 'hero' ? .018 : .010)), motion.reduced);
-        rig.cloak.object.visible = true;
+          1.1, -.21 * (f.facing || 1),
+          rig.clothLag + (motion.reduced ? 0 : pulse * .018), motion.reduced);
+        rig.cloak.object.visible = role === 'hero';
         const target = f.shadow ? 1 : 0;
         rig.shadow += (target - rig.shadow) * (1 - Math.exp(-Math.max(0, dt) / 130));
         for (const entry of rig.baseColors) {
