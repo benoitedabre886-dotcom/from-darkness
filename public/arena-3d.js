@@ -152,7 +152,7 @@ function makeFighter(role) {
   const cloak = cloth(root, mats.cloth);
   const torso = new THREE.Group(); root.add(torso);
   let torsoBody = null;
-  const anatomy = new MarchingCubes(mats.body, 28, false, false);
+  const anatomy = new MarchingCubes(28, mats.body, false, false);
   anatomy.isolation = 80;
   anatomy.scale.set(4.4, 4.8, 2.8);
   anatomy.position.z = 0;
