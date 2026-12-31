@@ -16,6 +16,29 @@ function transform(node, value) {
 function boneTransform(bone) {
   return 'translate(' + bone.a.map(fmt).join(' ') + ') rotate(' + fmt(bone.angle) + ')';
 }
+function capsulePath(a, b, radiusA, radiusB = radiusA) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+  if (length < .001) return `M${fmt(a[0] - radiusA)} ${fmt(a[1])}a${fmt(radiusA)} ${fmt(radiusA)} 0 1 0 ${fmt(radiusA * 2)} 0a${fmt(radiusA)} ${fmt(radiusA)} 0 1 0 ${fmt(-radiusA * 2)} 0Z`;
+  const nx = -dy / length, ny = dx / length;
+  const p = (center, sign, radius) => [center[0] + nx * radius * sign, center[1] + ny * radius * sign];
+  const p1 = p(a, 1, radiusA), p2 = p(b, 1, radiusB);
+  const p3 = p(b, -1, radiusB), p4 = p(a, -1, radiusA);
+  return `M${fmt(p1[0])} ${fmt(p1[1])}L${fmt(p2[0])} ${fmt(p2[1])}A${fmt(radiusB)} ${fmt(radiusB)} 0 0 1 ${fmt(p3[0])} ${fmt(p3[1])}L${fmt(p4[0])} ${fmt(p4[1])}A${fmt(radiusA)} ${fmt(radiusA)} 0 0 1 ${fmt(p1[0])} ${fmt(p1[1])}Z`;
+}
+function continuousBodyPath(bones, role) {
+  const boss = role === 'boss';
+  const d = [capsulePath(bones.torso.a, bones.torso.b, boss ? 29 : 19, boss ? 21 : 13)];
+  const radii = boss
+    ? { UpperArm: 17, Forearm: 14, Hand: 10, Thigh: 20, Shin: 14, Foot: 10 }
+    : { UpperArm: 11, Forearm: 9, Hand: 7, Thigh: 14, Shin: 10, Foot: 7 };
+  for (const side of ['back', 'front']) {
+    for (const part of ['Thigh', 'Shin', 'Foot', 'UpperArm', 'Forearm', 'Hand']) {
+      const bone = bones[side + part], radius = radii[part];
+      d.push(capsulePath(bone.a, bone.b, radius * 1.08, radius * .88));
+    }
+  }
+  return d.join('');
+}
 function segment(length, start, end) {
   return 'M-3 ' + -start + ' Q' + length * .35 + ' ' + (-start - 1) + ' ' + length + ' ' + -end +
     ' Q' + (length + end) + ' 0 ' + length + ' ' + end +
@@ -171,15 +194,21 @@ export function createFighterRig(role) {
       fill: '#1c2735', stroke: '#547387' }));
   }
   shapes.head = head;
+  // The fallback uses one un-stroked compound silhouette for torso and limbs.
+  // Overlapping capsule contours therefore read as one body, not assembled rods.
+  const bodyPath = element('path', { fill: role === 'hero' ? '#171927' : '#38232d', stroke: 'none' });
+  root.append(bodyPath);
   for (const name of ['backThigh', 'backShin', 'backFoot', 'backUpperArm', 'backForearm', 'backHand',
     'frontThigh', 'frontShin', 'frontFoot', 'torso', 'frontUpperArm', 'frontForearm', 'frontHand', 'head']) {
+    if (!['torso', 'head'].includes(name)) shapes[name].setAttribute('visibility', 'hidden');
     root.append(shapes[name]);
   }
-  return { root, shapes, role, mantle, ribbons };
+  return { root, shapes, role, mantle, ribbons, bodyPath };
 }
 
 export function renderFighterRig(rig, fighter, motion) {
   const bones = skeletonFor(fighter, { ...motion, role: rig.role });
+  rig.bodyPath.setAttribute('d', continuousBodyPath(bones, rig.role));
   // Keep the SVG fallback alive with the same character-specific secondary
   // motion as the 3D renderer, without altering any articulated joint pose.
   const time = motion.reduced ? 0 : (motion.breath || 0);
