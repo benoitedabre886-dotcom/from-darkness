@@ -140,6 +140,10 @@ test('silhouette rendering creates and transforms every joint for both fighters'
       // directly instead of relying on the old articulated-shape child count.
       assert.ok(rig.root.children.includes(rig.bodyPath));
       assert.ok(rig.bodyPath.attrs.d && rig.bodyPath.attrs.d.length > 0);
+      assert.equal(rig.bodyPath.attrs.stroke, 'none');
+      assert.equal(rig.shapes.torso.attrs.visibility, 'hidden');
+      for (const name of Object.keys(bones).filter(name => name !== 'head'))
+        assert.equal(rig.shapes[name].attrs.visibility, 'hidden');
       for (const name of Object.keys(bones)) assert.ok(rig.shapes[name].attrs.transform);
       assert.equal(rig.shapes.head.children.length, role === 'boss' ? 5 : 7);
       if (role === 'hero') {
