@@ -158,6 +158,10 @@ function makeFighter(role) {
   anatomy.position.z = 0;
   anatomy.frustumCulled = false;
   root.add(anatomy);
+  // Keep the experimental implicit surface disabled: it merges the entire
+  // fighter into a featureless blob. The authored muscle meshes below are the
+  // production character surfaces.
+  anatomy.visible = false;
   const shoulderGuards = [];
   const abdomen = [];
   let collar = null, buckle = null;
@@ -273,7 +277,7 @@ function makeFighter(role) {
       limbs[side + 'Hand'].knuckles = Array.from({ length: 4 }, () => mesh(root, faceted, mats.body));
     }
   }
-  if (torsoBody) torsoBody.visible = false;
+  if (torsoBody) torsoBody.visible = true;
   const aura = new THREE.PointLight(boss ? 0xff2747 : 0x32cfff, 0, 3);
   root.add(aura);
   const particles = Array.from({ length: 12 }, () => {
@@ -388,7 +392,7 @@ export function createArena3D(canvas) {
           addVolume(at(bones[side + 'Thigh'].a, side === 'front' ? .13 : -.13),
             role === 'boss' ? .78 : .56);
         }
-        rig.anatomy.update();
+        // The implicit metaball surface remains disabled in the production rig.
 
         rig.torso.position.copy(hip).lerp(neck, .5);
         rig.torso.quaternion.setFromUnitVectors(Y, neck.clone().sub(hip).normalize());
@@ -435,6 +439,10 @@ export function createArena3D(canvas) {
           (f.facing < 0 ? Math.PI : 0);
         for (const [name, limb] of Object.entries(rig.limbs)) {
           const bone = bones[name], front = name.startsWith('front'), z = front ? .13 : -.13;
+          // These tapered meshes were already posed every frame but hidden.
+          // Show them instead of the old merged implicit surface.
+          limb.bone.visible = true;
+          if (limb.cap) limb.cap.visible = true;
           const a = at(bone.a, z), b = at(bone.b, z);
           if (name.endsWith('Foot')) {
             const direction = b.clone().sub(a);
