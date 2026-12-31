@@ -27,16 +27,28 @@ function capsulePath(a, b, radiusA, radiusB = radiusA) {
 }
 function continuousBodyPath(bones, role) {
   const boss = role === 'boss';
-  const d = [capsulePath(bones.torso.a, bones.torso.b, boss ? 29 : 19, boss ? 21 : 13)];
+  // One un-stroked compound silhouette is the only visible torso/limb surface.
+  // The enlarged torso and tapered limb roots deliberately overlap so the
+  // silhouette has shoulder, hip and neck transitions rather than pin joints.
+  const torsoTop = bones.torso.b, torsoBase = bones.torso.a;
+  const d = [capsulePath(torsoBase, torsoTop, boss ? 37 : 27, boss ? 29 : 21)];
   const radii = boss
-    ? { UpperArm: 17, Forearm: 14, Hand: 10, Thigh: 20, Shin: 14, Foot: 10 }
-    : { UpperArm: 11, Forearm: 9, Hand: 7, Thigh: 14, Shin: 10, Foot: 7 };
+    ? { UpperArm: 21, Forearm: 17, Hand: 12, Thigh: 25, Shin: 17, Foot: 12 }
+    : { UpperArm: 14, Forearm: 11, Hand: 8, Thigh: 17, Shin: 12, Foot: 8 };
   for (const side of ['back', 'front']) {
+    const arm = bones[side + 'UpperArm'];
+    const thigh = bones[side + 'Thigh'];
+    const shoulderRadius = boss ? 25 : 18;
+    const hipRadius = boss ? 26 : 19;
+    d.push(capsulePath(torsoTop, arm.a, shoulderRadius, radii.UpperArm * 1.12));
+    d.push(capsulePath(torsoBase, thigh.a, hipRadius, radii.Thigh * 1.12));
     for (const part of ['Thigh', 'Shin', 'Foot', 'UpperArm', 'Forearm', 'Hand']) {
       const bone = bones[side + part], radius = radii[part];
-      d.push(capsulePath(bone.a, bone.b, radius * 1.08, radius * .88));
+      d.push(capsulePath(bone.a, bone.b, radius * 1.16, radius * .96));
     }
   }
+  // A short, tapered neck joins the torso to the separately detailed head.
+  d.push(capsulePath(torsoTop, bones.head.a, boss ? 17 : 12, boss ? 13 : 9));
   return d.join('');
 }
 function segment(length, start, end) {
@@ -200,7 +212,7 @@ export function createFighterRig(role) {
   root.append(bodyPath);
   for (const name of ['backThigh', 'backShin', 'backFoot', 'backUpperArm', 'backForearm', 'backHand',
     'frontThigh', 'frontShin', 'frontFoot', 'torso', 'frontUpperArm', 'frontForearm', 'frontHand', 'head']) {
-    if (!['torso', 'head'].includes(name)) shapes[name].setAttribute('visibility', 'hidden');
+    if (name !== 'head') shapes[name].setAttribute('visibility', 'hidden');
     root.append(shapes[name]);
   }
   return { root, shapes, role, mantle, ribbons, bodyPath };
