@@ -152,9 +152,9 @@ function makeFighter(role) {
   const cloak = cloth(root, mats.cloth);
   const torso = new THREE.Group(); root.add(torso);
   let torsoBody = null;
-  const anatomy = new MarchingCubes(28, mats.body, false, false);
+  const anatomy = new MarchingCubes(36, mats.body, false, false);
   anatomy.isolation = 80;
-  anatomy.scale.set(4.4, 4.8, 2.8);
+  anatomy.scale.set(4.8, 5.2, 3.2);
   anatomy.position.z = 0;
   anatomy.frustumCulled = false;
   root.add(anatomy);
@@ -346,33 +346,44 @@ export function createArena3D(canvas) {
         const scale = fighterScale(role) * (role === 'boss' ? 1.20 : 1);
         const at = (p, z = 0) => point(p, f, role, z * scale);
         const hip = at(bones.torso.a), neck = at(bones.torso.b), head = at(bones.head.b);
-        // One continuously remeshed implicit surface replaces the old visible
-        // torso/limb sticks. Bone positions still come from the gameplay rig;
-        // metaballs blend across shoulders, elbows, hips and knees each frame.
+        // Build a genuinely connected skin surface from dense samples along
+        // every animated bone. The skeleton remains authoritative for movement,
+        // hitboxes and timing; this mesh is presentation only.
         const anatomyCenter = hip.clone().lerp(neck, .48);
         rig.anatomy.position.copy(anatomyCenter);
         rig.anatomy.reset();
-        const addVolume = (p, strength = 1.15) => {
-          const x = (p.x - anatomyCenter.x) / 4.4 + .5;
-          const y = (p.y - anatomyCenter.y) / 4.8 + .5;
-          const z = (p.z - anatomyCenter.z) / 2.8 + .5;
-          if (x > .04 && x < .96 && y > .04 && y < .96 && z > .04 && z < .96)
+        const addVolume = (p, strength = 1.2) => {
+          const x = (p.x - anatomyCenter.x) / 4.8 + .5;
+          const y = (p.y - anatomyCenter.y) / 5.2 + .5;
+          const z = (p.z - anatomyCenter.z) / 3.2 + .5;
+          if (x > .025 && x < .975 && y > .025 && y < .975 && z > .025 && z < .975)
             rig.anatomy.addBall(x, y, z, strength, 12);
         };
-        addVolume(hip, 1.55);
-        addVolume(hip.clone().lerp(neck, .28), 1.55);
-        addVolume(hip.clone().lerp(neck, .58), 1.45);
-        addVolume(neck, 1.20);
+        const addCapsule = (a, b, strength) => {
+          const steps = Math.max(3, Math.ceil(a.distanceTo(b) / .20));
+          for (let i = 0; i <= steps; i++) addVolume(a.clone().lerp(b, i / steps), strength);
+        };
+        addCapsule(hip, neck, role === 'boss' ? 1.72 : 1.42);
+        addVolume(hip, role === 'boss' ? 1.78 : 1.48);
+        addVolume(neck, 1.24);
+        addCapsule(neck, at(bones.head.a), 1.12);
         for (const name of Object.keys(rig.limbs)) {
           const bone = bones[name], front = name.startsWith('front');
           const a = at(bone.a, front ? .13 : -.13), b = at(bone.b, front ? .13 : -.13);
-          const middle = a.clone().lerp(b, .5);
           const isArm = name.includes('Arm') || name.includes('Forearm') || name.includes('Hand');
           const isFoot = name.endsWith('Foot');
-          const strength = role === 'boss' ? (isArm ? 1.42 : 1.32) : (isArm ? 1.12 : 1.18);
-          addVolume(a, strength);
-          addVolume(middle, strength);
-          addVolume(b, isFoot ? .95 : strength);
+          const strength = role === 'boss' ? (isArm ? 1.48 : 1.38) : (isArm ? 1.20 : 1.25);
+          addCapsule(a, b, isFoot ? strength * .88 : strength);
+          addVolume(a, strength * 1.08);
+          addVolume(b, strength * 1.08);
+        }
+        // Blend the shoulder and hip junctions into the torso instead of
+        // leaving separate pivot-like bulges at the limb roots.
+        for (const side of ['front', 'back']) {
+          addVolume(at(bones[side + 'UpperArm'].a, side === 'front' ? .13 : -.13),
+            role === 'boss' ? 1.62 : 1.30);
+          addVolume(at(bones[side + 'Thigh'].a, side === 'front' ? .13 : -.13),
+            role === 'boss' ? 1.55 : 1.30);
         }
         rig.anatomy.update();
 
